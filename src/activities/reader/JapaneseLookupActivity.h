@@ -7,19 +7,20 @@
 
 #include "../Activity.h"
 
-// Japanese word lookup in a panel over the page, using Matcha Reader's Yomitan-converted
-// dictionaries (/dictionaries/jp/vocab.*, names.*, grammar.*). The lookup reads the longest
-// dictionary word starting at the tapped character and undoes conjugations (読んで → 読む).
+// Japanese word lookup in a panel over the page, in the manner of Yomitan-style readers (Hoshi):
+// the reading with its pitch accent, the headword, tag chips, numbered senses with examples, and
+// one page per entry and per dictionary (vocabulary, grammar, names, then each kanji). A tap on
+// Japanese text inside an entry looks that word up in a panel stacked on this one.
 //
-// The reader's framebuffer still holds the page when this opens, so only the panel is drawn
-// over it; the reader redraws the full page when the panel closes.
+// Dictionaries are Matcha Reader's Yomitan conversions in /dictionaries/jp/. The reader's
+// framebuffer still holds the page when this opens, so only the panel is drawn over it.
 class JapaneseLookupActivity final : public Activity {
  public:
-  // scanText: the page text starting at the tapped character (a few dozen characters).
+  // scanText: the text starting at the tapped character (a few dozen characters).
   // precedingCp: the character before it, 0 if none. bookReading: furigana the book gives the
-  // tapped word, shown above the dictionary's readings. tapY decides the panel's half.
+  // tapped word. tapY decides which half of the screen the panel takes. depth: stacking level.
   JapaneseLookupActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string scanText,
-                         uint32_t precedingCp, int fontId, int tapY, std::string bookReading = "");
+                         uint32_t precedingCp, int fontId, int tapY, std::string bookReading = "", int depth = 0);
 
   void onEnter() override;
   void onExit() override;
@@ -27,8 +28,35 @@ class JapaneseLookupActivity final : public Activity {
   void render(RenderLock&&) override;
   bool usesMenuButtonOrientation() const override { return false; }
 
-  // True when the tapped text starts with a character the Japanese dictionary can match.
+  // True when the text starts with a character the Japanese dictionary can match.
   static bool startsWithJapanese(const std::string& text);
+
+  struct Sense {
+    std::vector<std::string> tags;
+    std::vector<std::string> glosses;
+    std::vector<std::string> notes;  // examples (Japanese line, then its translation) and remarks
+  };
+
+  struct Entry {
+    std::string headword;
+    std::string reading;
+    int pitch = -1;  // downstep mora (0 = heiban), -1 when unknown
+    std::string source;
+    std::string surface;      // the page text when it differs from the headword (a conjugated form)
+    std::string bookReading;  // the book's furigana, when the dictionary reads it differently
+    bool kanji = false;
+    std::vector<Sense> senses;
+  };
+
+  // A line of the laid-out entry body.
+  struct Line {
+    enum class Kind : uint8_t { Text, Small, SenseHead, Gap };
+    Kind kind = Kind::Text;
+    int indent = 0;
+    int height = 0;
+    std::string text;               // Text / Small / the sense number for SenseHead
+    std::vector<std::string> chips;  // SenseHead tags
+  };
 
  private:
   struct PanelRect {
@@ -37,24 +65,43 @@ class JapaneseLookupActivity final : public Activity {
     int width = 0;
     int height = 0;
   };
+  // Where a drawn text run sits, so a tap inside the entry can be resolved to a character.
+  struct TextRun {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    uint16_t scale = 256;
+    size_t line = 0;
+  };
 
   std::string scanText_;
   uint32_t precedingCp_;
   int fontId_;
   int tapY_;
   std::string bookReading_;
+  int depth_;
 
-  bool found_ = false;
-  std::string headword_;
-  std::string matchedText_;  // the text on the page the entry covers
-  std::vector<std::string> lines_;
-  int linesPerPage_ = 1;
-  int page_ = 0;
-  int pageCount_ = 1;
+  std::vector<Entry> entries_;
+  int entryIndex_ = 0;
+  int screen_ = 0;
+  std::vector<Line> lines_;          // the current entry, laid out
+  std::vector<size_t> screenStarts_;  // first line of each screen of the current entry
+  std::vector<TextRun> runs_;         // text drawn on the current screen
   PanelRect panel_{};
-  bool laidOut_ = false;
+  int bodyTop_ = 0;
+  int bodyBottom_ = 0;
+  bool laidOutPanel_ = false;
+  int laidOutEntry_ = -1;
 
+  void lookUp();
+  void addEntriesFrom(const std::string& definition, const std::string& headword, const std::string& source);
   void layoutPanel();
-  void wrapInto(const std::string& text, int maxWidth);
-  void changePage(int delta);
+  void layoutEntry();
+  void wrapText(const std::string& text, int width, uint16_t scale, Line::Kind kind, int indent);
+  int drawHeader(const Entry& entry);
+  void drawReading(const std::string& reading, int pitch, int x, int y);
+  void showEntry(int index, int screen);
+  bool lookUpTappedText(int x, int y);
+  void closeAll();
 };

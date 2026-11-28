@@ -4,120 +4,232 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <Utf8.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #include "MappedInputManager.h"
-#include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/DictionaryActivityUtils.h"
 
 namespace {
 
-constexpr int kPanelPadding = 14;
+constexpr int kPad = 12;
 constexpr int kBorder = 2;
-
-uint32_t firstCodepoint(const std::string& text) {
-  const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
-  return utf8NextCodepoint(&p);
-}
+constexpr int kMaxDepth = 6;
+constexpr int kMaxKanjiPages = 4;
+constexpr int kScanChars = WordLookup::MAX_CONJUGATION_CHARS + 4;
+// Text scales (8.8): the reading over the headword, examples' translations, tag chips.
+constexpr uint16_t kReadingScale = 160;
+constexpr uint16_t kSmallScale = 205;
+constexpr uint16_t kChipScale = 175;
+constexpr int kPitchRoom = 4;
+constexpr char kEntrySep[] = "\n\n---\n";
+constexpr char kOpenLenticular[] = "\xE3\x80\x90";   // 【
+constexpr char kCloseLenticular[] = "\xE3\x80\x91";  // 】
+// The result a stacked panel returns when the reader should close every panel.
+constexpr uint8_t kCloseAll = 1;
 
 bool isJapaneseCodepoint(const uint32_t cp) {
-  return (cp >= 0x3040 && cp <= 0x30FF) ||  // kana
-         (cp >= 0x3400 && cp <= 0x4DBF) ||  // CJK extension A
-         (cp >= 0x4E00 && cp <= 0x9FFF) ||  // CJK unified
-         (cp >= 0xF900 && cp <= 0xFAFF) ||  // compatibility ideographs
-         (cp >= 0xFF66 && cp <= 0xFF9F) ||  // half-width katakana
-         cp == 0x3005 || cp == 0x3006 || cp == 0x30FC;  // 々 〆 ー
+  return (cp >= 0x3040 && cp <= 0x30FF) || (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x4E00 && cp <= 0x9FFF) ||
+         (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFF66 && cp <= 0xFF9F) || cp == 0x3005 || cp == 0x3006;
 }
 
-// Drops the converter's hidden reading annotations: ｛furigana｝ and ｟pitch｠ after 【reading】.
-std::string cleanReadingLine(const std::string& line) {
-  std::string out;
-  out.reserve(line.size());
-  int hidden = 0;
-  const auto* p = reinterpret_cast<const unsigned char*>(line.c_str());
-  while (uint32_t cp = utf8NextCodepoint(&p)) {
-    if (cp == 0xFF5B || cp == 0xFF5F) {  // ｛ ｟
-      ++hidden;
-      continue;
-    }
-    if (cp == 0xFF5D || cp == 0xFF60) {  // ｝ ｠
-      if (hidden > 0) --hidden;
-      continue;
-    }
-    if (cp == 0x1F) {  // pitch separator: the rest of the reading is pitch data
-      hidden = 1000;
-      continue;
-    }
-    if (hidden == 0) utf8AppendCodepoint(cp, out);
+bool containsJapanese(const std::string& text) {
+  const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
+  while (const uint32_t cp = utf8NextCodepoint(&p)) {
+    if (isJapaneseCodepoint(cp) && cp != 0x30FC) return true;
   }
-  return out;
+  return false;
+}
+
+bool isKanaOnly(const std::string& text) {
+  const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
+  bool any = false;
+  while (const uint32_t cp = utf8NextCodepoint(&p)) {
+    if (!(cp >= 0x3041 && cp <= 0x30FF)) return false;
+    any = true;
+  }
+  return any;
+}
+
+// Small kana join the mora before them.
+bool isSmallKana(const uint32_t cp) {
+  switch (cp) {
+    case 0x3083:
+    case 0x3085:
+    case 0x3087:
+    case 0x3041:
+    case 0x3043:
+    case 0x3045:
+    case 0x3047:
+    case 0x3049:
+    case 0x308E:
+    case 0x30E3:
+    case 0x30E5:
+    case 0x30E7:
+    case 0x30A1:
+    case 0x30A3:
+    case 0x30A5:
+    case 0x30A7:
+    case 0x30A9:
+    case 0x30EE:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::vector<std::string> splitMorae(const std::string& kana) {
+  std::vector<std::string> morae;
+  const auto* p = reinterpret_cast<const unsigned char*>(kana.c_str());
+  while (const uint32_t cp = utf8NextCodepoint(&p)) {
+    char utf8[5] = {};
+    utf8AppendCodepoint(utf8, cp);
+    if (isSmallKana(cp) && !morae.empty()) {
+      morae.back() += utf8;
+    } else {
+      morae.emplace_back(utf8);
+    }
+  }
+  return morae;
+}
+
+// High or low pitch of mora i for a downstep after mora `drop` (0 = heiban: no downstep).
+bool moraIsHigh(const int i, const int drop) {
+  if (drop == 0) return i >= 1;
+  if (drop == 1) return i == 0;
+  return i >= 1 && i < drop;
+}
+
+void trimSpaces(std::string& s) {
+  size_t a = 0;
+  while (a < s.size() && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r')) ++a;
+  size_t b = s.size();
+  while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r')) --b;
+  s = s.substr(a, b - a);
+}
+
+bool startsWith(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
+
+// "[5-dan] [transitive]": a line of nothing but bracketed tags.
+bool parseTagLine(const std::string& line, std::vector<std::string>& tags) {
+  if (line.empty() || line[0] != '[') return false;
+  std::vector<std::string> found;
+  size_t i = 0;
+  while (i < line.size()) {
+    if (line[i] == ' ') {
+      ++i;
+      continue;
+    }
+    if (line[i] != '[') return false;
+    const size_t close = line.find(']', i);
+    if (close == std::string::npos) return false;
+    found.push_back(line.substr(i + 1, close - i - 1));
+    i = close + 1;
+  }
+  tags = std::move(found);
+  return !tags.empty();
+}
+
+// Parses one entry of the converter's text format: a 【reading】｛furigana｝｟pitch｠ line, then
+// senses made of a tag line, "•" glosses and example/remark lines.
+JapaneseLookupActivity::Entry parseEntry(const std::string& text, std::string headword, const std::string& source) {
+  JapaneseLookupActivity::Entry entry;
+  entry.source = source;
+  std::string body = text;
+  // Another headword the same text can be: "→ 分かつ" heads its own entry.
+  if (startsWith(body, "\xE2\x86\x92 ")) {
+    const size_t end = body.find('\n');
+    headword = body.substr(4, end == std::string::npos ? std::string::npos : end - 4);
+    trimSpaces(headword);
+    body = end == std::string::npos ? std::string() : body.substr(end + 1);
+  }
+  entry.headword = headword;
+  JapaneseLookupActivity::Sense* sense = nullptr;
+  const auto newSense = [&]() -> JapaneseLookupActivity::Sense& {
+    entry.senses.emplace_back();
+    sense = &entry.senses.back();
+    return *sense;
+  };
+  size_t start = 0;
+  while (start <= body.size()) {
+    size_t end = body.find('\n', start);
+    if (end == std::string::npos) end = body.size();
+    std::string line = body.substr(start, end - start);
+    start = end + 1;
+    trimSpaces(line);
+    if (!line.empty()) {
+      if (entry.reading.empty() && entry.senses.empty() && startsWith(line, kOpenLenticular)) {
+        const size_t close = line.find(kCloseLenticular);
+        if (close != std::string::npos) {
+          entry.reading = line.substr(3, close - 3);
+          const size_t pitchOpen = line.find("\xEF\xBD\x9F", close);  // ｟
+          if (pitchOpen != std::string::npos) entry.pitch = atoi(line.c_str() + pitchOpen + 3);
+          continue;
+        }
+      }
+      std::string rest = line;
+      bool bullet = false;
+      if (startsWith(rest, "\xE3\x83\xBB") || startsWith(rest, "\xE2\x80\xA2")) {  // ・ •
+        rest = rest.substr(3);
+        trimSpaces(rest);
+        bullet = true;
+      }
+      std::vector<std::string> tags;
+      if (parseTagLine(rest, tags)) {
+        auto& s = (sense && sense->glosses.empty() && sense->tags.empty()) ? *sense : newSense();
+        s.tags = std::move(tags);
+      } else if (bullet) {
+        (sense ? *sense : newSense()).glosses.push_back(rest);
+      } else if (rest.size() > 3 && rest[0] >= '1' && rest[0] <= '9' &&
+                 (rest[1] == '.' || (rest[1] >= '0' && rest[1] <= '9' && rest[2] == '.'))) {
+        const size_t dot = rest.find('.');
+        std::string gloss = rest.substr(dot + 1);
+        trimSpaces(gloss);
+        newSense().glosses.push_back(gloss);
+      } else {
+        (sense ? *sense : newSense()).notes.push_back(rest);
+      }
+    }
+    if (end >= body.size()) break;
+  }
+  return entry;
 }
 
 }  // namespace
 
 JapaneseLookupActivity::JapaneseLookupActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                std::string scanText, const uint32_t precedingCp, const int fontId,
-                                               const int tapY, std::string bookReading)
+                                               const int tapY, std::string bookReading, const int depth)
     : Activity("JapaneseLookup", renderer, mappedInput),
       scanText_(std::move(scanText)),
       precedingCp_(precedingCp),
       fontId_(fontId),
       tapY_(tapY),
-      bookReading_(std::move(bookReading)) {}
+      bookReading_(std::move(bookReading)),
+      depth_(depth) {}
 
 bool JapaneseLookupActivity::startsWithJapanese(const std::string& text) {
-  return !text.empty() && isJapaneseCodepoint(firstCodepoint(text));
+  if (text.empty()) return false;
+  const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
+  return isJapaneseCodepoint(utf8NextCodepoint(&p));
 }
 
 void JapaneseLookupActivity::onEnter() {
   Activity::onEnter();
-  found_ = false;
-  laidOut_ = false;
-  page_ = 0;
-  if (!DictIndex::isAvailable()) {
-    LOG_INF("JPL", "No Japanese dictionary at %s", DictIndex::vocabIdxPath());
-    requestUpdate();
-    return;
-  }
-  WordLookupResult result;
-  if (WordLookup::lookup(scanText_, 0, result, true, precedingCp_) && !result.entry.definition.empty()) {
-    found_ = true;
-    headword_ = result.entry.headword;
-    matchedText_ = scanText_.substr(0, std::min(result.matchLength, scanText_.size()));
-    std::string body;
-    // The book's own furigana for this word, when the dictionary reads it differently.
-    if (!bookReading_.empty() &&
-        result.entry.definition.find("\xE3\x80\x90" + bookReading_) == std::string::npos) {  // 【reading
-      body += tr(STR_JP_IN_THIS_BOOK);
-      body += " ";
-      body += bookReading_;
-      body += "\n";
-    }
-    body += result.entry.definition;
-    // Kanji pages, when a kanji dictionary is installed: one entry per character of the word.
-    const auto* p = reinterpret_cast<const unsigned char*>(headword_.c_str());
-    int kanjiPages = 0;
-    while (uint32_t cp = utf8NextCodepoint(&p)) {
-      if (kanjiPages >= 4 || cp < 0x3400) continue;
-      char utf8[5] = {};
-      utf8AppendCodepoint(utf8, cp);
-      DictEntry kanji;
-      if (DictIndex::lookupKanji(utf8, kanji) && !kanji.definition.empty()) {
-        body += "\n\n";
-        body += utf8;
-        body += "\n";
-        body += kanji.definition;
-        ++kanjiPages;
-      }
-    }
-    lines_.clear();
-    lines_.push_back(body);  // wrapped on first render, when the panel size is known
+  entries_.clear();
+  entryIndex_ = 0;
+  screen_ = 0;
+  laidOutPanel_ = false;
+  laidOutEntry_ = -1;
+  if (DictIndex::isAvailable()) {
+    lookUp();
   } else {
-    LOG_INF("JPL", "No entry for lookup text");
+    LOG_INF("JPL", "No Japanese dictionary at %s", DictIndex::vocabIdxPath());
   }
   DictIndex::releaseCaches();
   requestUpdate();
@@ -125,58 +237,89 @@ void JapaneseLookupActivity::onEnter() {
 
 void JapaneseLookupActivity::onExit() {
   DictIndex::releaseCaches();
+  entries_.clear();
+  entries_.shrink_to_fit();
   lines_.clear();
   lines_.shrink_to_fit();
+  runs_.clear();
   Activity::onExit();
 }
 
-void JapaneseLookupActivity::wrapInto(const std::string& text, const int maxWidth) {
-  std::vector<std::string> out;
-  size_t lineStart = 0;
-  while (lineStart <= text.size()) {
-    size_t lineEnd = text.find('\n', lineStart);
-    if (lineEnd == std::string::npos) lineEnd = text.size();
-    std::string raw = text.substr(lineStart, lineEnd - lineStart);
-    if (raw.rfind("\xE3\x80\x90", 0) == 0) raw = cleanReadingLine(raw);  // 【reading】 line
-    if (raw.empty()) {
-      out.emplace_back();
-    } else {
-      // Break at the last space when the line has one (Latin glosses), otherwise before the
-      // character that overflows (Japanese has no spaces).
-      std::string current;
-      size_t lastSpace = std::string::npos;
-      const auto* p = reinterpret_cast<const unsigned char*>(raw.c_str());
-      while (uint32_t cp = utf8NextCodepoint(&p)) {
-        std::string candidate = current;
-        utf8AppendCodepoint(cp, candidate);
-        if (!current.empty() && renderer.getTextWidth(fontId_, candidate.c_str()) > maxWidth) {
-          if (cp != ' ' && lastSpace != std::string::npos && lastSpace > 0) {
-            out.push_back(current.substr(0, lastSpace));
-            current = current.substr(lastSpace + 1);
-          } else {
-            out.push_back(current);
-            current.clear();
-          }
-          lastSpace = std::string::npos;
-          if (cp == ' ') continue;
-          utf8AppendCodepoint(cp, current);
-        } else {
-          current.swap(candidate);
-        }
-        if (cp == ' ') lastSpace = current.size() - 1;
-      }
-      if (!current.empty()) out.push_back(current);
+static const char* slotName(const uint8_t dict, const char* fallback) {
+  const char* title = DictIndex::slotTitle(dict);
+  return (title && *title) ? title : fallback;
+}
+
+void JapaneseLookupActivity::addEntriesFrom(const std::string& definition, const std::string& headword,
+                                            const std::string& source) {
+  size_t start = 0;
+  while (start < definition.size()) {
+    size_t end = definition.find(kEntrySep, start);
+    if (end == std::string::npos) end = definition.size();
+    const std::string chunk = definition.substr(start, end - start);
+    start = end + sizeof(kEntrySep) - 1;
+    Entry entry = parseEntry(chunk, headword, source);
+    if (!entry.senses.empty() || !entry.reading.empty()) entries_.push_back(std::move(entry));
+    if (end >= definition.size()) break;
+  }
+}
+
+void JapaneseLookupActivity::lookUp() {
+  WordLookupResult result;
+  if (!WordLookup::lookup(scanText_, 0, result, true, precedingCp_) || result.entry.definition.empty()) {
+    LOG_INF("JPL", "No entry for lookup text");
+    return;
+  }
+  const std::string headword = result.entry.headword;
+  const std::string surface = scanText_.substr(0, std::min(result.matchLength, scanText_.size()));
+  const uint8_t found = result.entry.sourceDict ? result.entry.sourceDict : DictIndex::DICT_JMDICT;
+  const char* fallback = found == DictIndex::DICT_NAMES     ? "Names"
+                         : found == DictIndex::DICT_GRAMMAR ? "Grammar"
+                                                            : "JMdict";
+  addEntriesFrom(result.entry.definition, headword, slotName(found, fallback));
+
+  // The same headword in the other dictionaries, each on pages of its own.
+  struct Other {
+    uint8_t dict;
+    const char* idx;
+    const char* dat;
+    const char* name;
+  };
+  const Other others[] = {
+      {DictIndex::DICT_GRAMMAR, DictIndex::grammarIdxPath(), DictIndex::grammarDatPath(), "Grammar"},
+      {DictIndex::DICT_NAMES, DictIndex::namesIdxPath(), DictIndex::namesDatPath(), "Names"},
+  };
+  for (const auto& other : others) {
+    if (other.dict == found) continue;
+    DictEntry extra;
+    if (DictIndex::lookupInFile(headword.c_str(), other.idx, other.dat, extra) && !extra.definition.empty()) {
+      addEntriesFrom(extra.definition, headword, slotName(other.dict, other.name));
     }
-    if (lineEnd >= text.size()) break;
-    lineStart = lineEnd + 1;
   }
-  // Collapse runs of blank lines.
-  lines_.clear();
-  for (auto& line : out) {
-    if (line.empty() && (lines_.empty() || lines_.back().empty())) continue;
-    lines_.push_back(std::move(line));
+
+  // One page for each kanji of the word, when a kanji dictionary is installed.
+  const auto* p = reinterpret_cast<const unsigned char*>(headword.c_str());
+  int kanjiPages = 0;
+  while (const uint32_t cp = utf8NextCodepoint(&p)) {
+    if (kanjiPages >= kMaxKanjiPages || cp < 0x3400) continue;
+    char utf8[5] = {};
+    utf8AppendCodepoint(utf8, cp);
+    DictEntry kanji;
+    if (!DictIndex::lookupKanji(utf8, kanji) || kanji.definition.empty()) continue;
+    Entry entry = parseEntry(kanji.definition, utf8, slotName(DictIndex::DICT_KANJI, "Kanji"));
+    entry.kanji = true;
+    entries_.push_back(std::move(entry));
+    ++kanjiPages;
   }
-  while (!lines_.empty() && lines_.back().empty()) lines_.pop_back();
+
+  if (!entries_.empty()) {
+    if (surface != headword) entries_.front().surface = surface;
+    // The book's own furigana, when the dictionary reads the word differently.
+    if (!bookReading_.empty() && entries_.front().reading != bookReading_) {
+      entries_.front().bookReading = bookReading_;
+    }
+  }
+  LOG_DBG("JPL", "%s: %u entries", headword.c_str(), static_cast<unsigned>(entries_.size()));
 }
 
 void JapaneseLookupActivity::layoutPanel() {
@@ -187,79 +330,332 @@ void JapaneseLookupActivity::layoutPanel() {
   const int margin = 8;
   panel_.x = insetLeft + margin;
   panel_.width = screenW - insetLeft - insetRight - 2 * margin;
-  panel_.height = (screenH - insetTop - insetBottom) * 11 / 20;
+  panel_.height = (screenH - insetTop - insetBottom) * 3 / 5;
   // The panel takes the half of the screen away from the tapped word, so the word stays visible.
   panel_.y = tapY_ > screenH / 2 ? insetTop + margin : screenH - insetBottom - margin - panel_.height;
-
-  if (found_ && lines_.size() == 1) {
-    const std::string body = lines_.front();
-    renderer.ensureSdCardFontReady(fontId_, body.c_str(), 0x03);
-    wrapInto(body, panel_.width - 2 * kPanelPadding);
-  }
-  const int lineH = std::max(1, renderer.getLineHeight(fontId_));
-  const int headH = renderer.getLineHeight(fontId_) + kPanelPadding;
-  const int footH = renderer.getLineHeight(SMALL_FONT_ID) + kPanelPadding / 2;
-  linesPerPage_ = std::max(1, (panel_.height - 2 * kPanelPadding - headH - footH) / lineH);
-  pageCount_ = std::max(1, (static_cast<int>(lines_.size()) + linesPerPage_ - 1) / linesPerPage_);
-  laidOut_ = true;
+  laidOutPanel_ = true;
 }
 
-void JapaneseLookupActivity::changePage(const int delta) {
-  const int next = std::clamp(page_ + delta, 0, pageCount_ - 1);
-  if (next == page_) return;
-  page_ = next;
+void JapaneseLookupActivity::wrapText(const std::string& text, const int width, const uint16_t scale,
+                                      const Line::Kind kind, const int indent) {
+  const int lineH = renderer.getLineHeight(fontId_) * scale / 256;
+  const auto measure = [&](const std::string& s) {
+    return scale == 256 ? renderer.getTextWidth(fontId_, s.c_str())
+                        : renderer.getTextWidthScaled(fontId_, s.c_str(), scale);
+  };
+  const int maxWidth = std::max(1, width - indent);
+  std::string current;
+  size_t lastSpace = std::string::npos;
+  const auto emit = [&](std::string s) {
+    Line line;
+    line.kind = kind;
+    line.indent = indent;
+    line.height = lineH;
+    line.text = std::move(s);
+    lines_.push_back(std::move(line));
+  };
+  const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
+  while (const uint32_t cp = utf8NextCodepoint(&p)) {
+    std::string candidate = current;
+    utf8AppendCodepoint(cp, candidate);
+    if (!current.empty() && measure(candidate) > maxWidth) {
+      // Break at the last space for Latin text; Japanese breaks before any character.
+      if (cp != ' ' && lastSpace != std::string::npos && lastSpace > 0 && !isJapaneseCodepoint(cp)) {
+        emit(current.substr(0, lastSpace));
+        current = current.substr(lastSpace + 1);
+      } else {
+        emit(current);
+        current.clear();
+      }
+      lastSpace = std::string::npos;
+      if (cp == ' ') continue;
+      utf8AppendCodepoint(cp, current);
+    } else {
+      current.swap(candidate);
+    }
+    if (cp == ' ') lastSpace = current.size() - 1;
+  }
+  if (!current.empty()) emit(current);
+}
+
+void JapaneseLookupActivity::layoutEntry() {
+  lines_.clear();
+  screenStarts_.clear();
+  const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
+  const int width = panel_.width - 2 * kPad;
+  const int numberIndent = renderer.getTextWidth(fontId_, "00.", EpdFontFamily::BOLD);
+  const bool numbered = entry.senses.size() > 1;
+  const int chipH = renderer.getLineHeight(fontId_) * kChipScale / 256 + 6;
+
+  // Everything on the page is measured first, so its glyphs are loaded before wrapping.
+  std::string all = entry.headword + entry.reading + entry.bookReading;
+  for (const auto& sense : entry.senses) {
+    for (const auto& s : sense.glosses) all += s;
+    for (const auto& s : sense.notes) all += s;
+    for (const auto& s : sense.tags) all += s;
+  }
+  renderer.ensureSdCardFontReady(fontId_, all.c_str(), 0x03);
+
+  if (!entry.bookReading.empty()) {
+    std::string text = tr(STR_JP_IN_THIS_BOOK);
+    text += " ";
+    text += entry.bookReading;
+    wrapText(text, width, kSmallScale, Line::Kind::Small, 0);
+  }
+  for (size_t i = 0; i < entry.senses.size(); ++i) {
+    const Sense& sense = entry.senses[i];
+    if (numbered || !sense.tags.empty()) {
+      Line head;
+      head.kind = Line::Kind::SenseHead;
+      head.height = chipH;
+      if (numbered) head.text = std::to_string(i + 1) + ".";
+      head.chips = sense.tags;
+      lines_.push_back(std::move(head));
+    }
+    const int indent = numbered ? numberIndent : 0;
+    std::string glosses;
+    for (const auto& g : sense.glosses) {
+      if (!glosses.empty()) glosses += "; ";
+      glosses += g;
+    }
+    if (!glosses.empty()) wrapText(glosses, width, 256, Line::Kind::Text, indent);
+    // Examples: the Japanese sentence at body size, its translation smaller below it.
+    for (const auto& note : sense.notes) {
+      if (containsJapanese(note)) {
+        wrapText(note, width, 256, Line::Kind::Text, indent + numberIndent / 2);
+      } else {
+        wrapText(note, width, kSmallScale, Line::Kind::Small, indent + numberIndent / 2);
+      }
+    }
+    if (i + 1 < entry.senses.size()) {
+      Line gap;
+      gap.kind = Line::Kind::Gap;
+      gap.height = 6;
+      lines_.push_back(std::move(gap));
+    }
+  }
+
+  // Split into screens of the body's height; a sense head never ends a screen.
+  const int bodyH = std::max(1, bodyBottom_ - bodyTop_);
+  screenStarts_.push_back(0);
+  int used = 0;
+  for (size_t i = 0; i < lines_.size(); ++i) {
+    const int h = lines_[i].height;
+    if (used > 0 && used + h > bodyH) {
+      size_t startAt = i;
+      if (i > 0 && lines_[i - 1].kind == Line::Kind::SenseHead && i - 1 > screenStarts_.back()) startAt = i - 1;
+      screenStarts_.push_back(startAt);
+      used = 0;
+      for (size_t k = startAt; k <= i; ++k) used += lines_[k].height;
+      continue;
+    }
+    used += h;
+  }
+  laidOutEntry_ = entryIndex_;
+}
+
+void JapaneseLookupActivity::drawReading(const std::string& reading, const int pitch, const int x, const int y) {
+  const int textTop = y + kPitchRoom;
+  renderer.drawTextScaled(fontId_, x, textTop, reading.c_str(), kReadingScale, true);
+  if (pitch < 0 || !isKanaOnly(reading)) return;
+  const auto morae = splitMorae(reading);
+  if (morae.empty() || pitch > static_cast<int>(morae.size())) return;
+  // A line over the high morae, with a short stroke down where the pitch drops.
+  const int lineY = y + 1;
+  const int dropH = renderer.getLineHeight(fontId_) * kReadingScale / 256 / 2;
+  int cursor = x;
+  for (size_t i = 0; i < morae.size(); ++i) {
+    const int w = renderer.getTextWidthScaled(fontId_, morae[i].c_str(), kReadingScale);
+    if (moraIsHigh(static_cast<int>(i), pitch)) {
+      renderer.drawLine(cursor, lineY, cursor + w - 1, lineY, 2, true);
+      if (pitch > 0 && static_cast<int>(i) == pitch - 1) {
+        renderer.drawLine(cursor + w - 1, lineY, cursor + w - 1, lineY + dropH, 2, true);
+      }
+    }
+    cursor += w;
+  }
+}
+
+int JapaneseLookupActivity::drawHeader(const Entry& entry) {
+  const int left = panel_.x + kPad;
+  int y = panel_.y + kPad;
+  const int lineH = renderer.getLineHeight(fontId_);
+  if (!entry.reading.empty() && entry.reading != entry.headword) {
+    if (entry.kanji) {
+      // On and kun readings, separated by an ideographic space in the converted entry.
+      renderer.drawTextScaled(fontId_, left, y, entry.reading.c_str(), kReadingScale, true);
+    } else {
+      drawReading(entry.reading, entry.pitch, left, y);
+    }
+    y += kPitchRoom + lineH * kReadingScale / 256;
+  }
+  renderer.drawText(fontId_, left, y, entry.headword.c_str(), true, EpdFontFamily::BOLD);
+  if (!entry.surface.empty()) {
+    const int hw = renderer.getTextWidth(fontId_, entry.headword.c_str(), EpdFontFamily::BOLD);
+    std::string from = "\xE2\x86\x90 ";  // ←
+    from += entry.surface;
+    renderer.drawTextScaled(fontId_, left + hw + kPad, y + lineH * (256 - kSmallScale) / 256 / 2, from.c_str(),
+                            kSmallScale, true);
+  }
+  y += lineH + 4;
+  renderer.drawLine(left, y, panel_.x + panel_.width - kPad, y, true);
+  return y + 6;
+}
+
+void JapaneseLookupActivity::showEntry(const int index, const int screen) {
+  if (index < 0 || index >= static_cast<int>(entries_.size())) return;
+  if (index != entryIndex_) {
+    entryIndex_ = index;
+    laidOutEntry_ = -1;
+  }
+  screen_ = screen;
   requestUpdate();
 }
 
+void JapaneseLookupActivity::closeAll() {
+  ActivityResult result;
+  result.isCancelled = false;
+  result.data = OptionSelectionResult{kCloseAll};
+  setResult(std::move(result));
+  finish();
+}
+
+bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
+  if (depth_ + 1 >= kMaxDepth) return false;
+  for (size_t r = 0; r < runs_.size(); ++r) {
+    const TextRun& run = runs_[r];
+    if (y < run.y || y >= run.y + run.height || x < run.x || x >= run.x + run.width) continue;
+    const std::string& text = lines_[run.line].text;
+    // The character under the tap, then the text after it on this and the following lines.
+    std::string prefix;
+    size_t offset = std::string::npos;
+    uint32_t before = 0;
+    const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
+    const auto* start = p;
+    while (true) {
+      const auto* charStart = p;
+      const uint32_t cp = utf8NextCodepoint(&p);
+      if (!cp) break;
+      utf8AppendCodepoint(cp, prefix);
+      const int right = run.x + (run.scale == 256 ? renderer.getTextWidth(fontId_, prefix.c_str())
+                                                  : renderer.getTextWidthScaled(fontId_, prefix.c_str(), run.scale));
+      if (x < right) {
+        offset = static_cast<size_t>(charStart - start);
+        break;
+      }
+      before = cp;
+    }
+    if (offset == std::string::npos) return false;
+    std::string scan = text.substr(offset);
+    for (size_t next = r + 1; next < runs_.size() && scan.size() < kScanChars * 3; ++next) {
+      scan += lines_[runs_[next].line].text;
+    }
+    if (!startsWithJapanese(scan)) return false;
+    auto nested = makeUniqueNoThrow<JapaneseLookupActivity>(renderer, mappedInput, std::move(scan), before, fontId_,
+                                                            tapY_, "", depth_ + 1);
+    if (!nested) {
+      LOG_ERR("JPL", "OOM allocating nested lookup");
+      return false;
+    }
+    startActivityForResult(std::move(nested), [this](const ActivityResult& result) {
+      const auto* option = std::get_if<OptionSelectionResult>(&result.data);
+      if (!result.isCancelled && option && option->index == kCloseAll) {
+        closeAll();
+        return;
+      }
+      laidOutEntry_ = -1;
+      requestUpdate();
+    });
+    return true;
+  }
+  return false;
+}
+
 void JapaneseLookupActivity::loop() {
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back) ||
-      mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     DictUtils::cancelAndFinish(*this);
     return;
   }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    closeAll();
+    return;
+  }
+  const int entryCount = static_cast<int>(entries_.size());
+  const int screenCount = static_cast<int>(screenStarts_.size());
+  const auto forward = [&]() {
+    if (screen_ + 1 < screenCount) {
+      showEntry(entryIndex_, screen_ + 1);
+    } else if (entryIndex_ + 1 < entryCount) {
+      showEntry(entryIndex_ + 1, 0);
+    }
+  };
+  const auto backward = [&]() {
+    if (screen_ > 0) {
+      showEntry(entryIndex_, screen_ - 1);
+    } else if (entryIndex_ > 0) {
+      showEntry(entryIndex_ - 1, 0);
+    }
+  };
+
   const auto swipe = mappedInput.wasSwipe();
-  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Left) {
-    changePage(1);
+  if (swipe == MappedInputManager::SwipeDir::Left) {
+    if (entryIndex_ + 1 < entryCount) showEntry(entryIndex_ + 1, 0);
     return;
   }
-  if (swipe == MappedInputManager::SwipeDir::Down || swipe == MappedInputManager::SwipeDir::Right) {
-    changePage(-1);
+  if (swipe == MappedInputManager::SwipeDir::Right) {
+    if (entryIndex_ > 0) showEntry(entryIndex_ - 1, 0);
     return;
   }
+  if (swipe == MappedInputManager::SwipeDir::Up) {
+    forward();
+    return;
+  }
+  if (swipe == MappedInputManager::SwipeDir::Down) {
+    backward();
+    return;
+  }
+
   int x = 0, y = 0;
   if (mappedInput.wasScreenTapped(x, y)) {
     const bool inside = x >= panel_.x && x < panel_.x + panel_.width && y >= panel_.y && y < panel_.y + panel_.height;
-    if (!inside || !found_ || pageCount_ <= 1) {
-      DictUtils::cancelAndFinish(*this);
+    if (!inside || entries_.empty()) {
+      closeAll();
       return;
     }
-    // Inside the panel: the left half pages back, the right half forward.
-    changePage(x < panel_.x + panel_.width / 2 ? -1 : 1);
+    if (lookUpTappedText(x, y)) return;
+    if (entryCount <= 1 && screenCount <= 1) {
+      closeAll();
+      return;
+    }
+    if (x < panel_.x + panel_.width / 2) {
+      backward();
+    } else {
+      forward();
+    }
     return;
   }
-  const bool next = mappedInput.wasReleased(MappedInputManager::Button::Right) ||
-                    mappedInput.wasReleased(MappedInputManager::Button::Down) ||
-                    DictUtils::dictionaryPageButtonTriggered(mappedInput, false);
-  const bool prev = mappedInput.wasReleased(MappedInputManager::Button::Left) ||
-                    mappedInput.wasReleased(MappedInputManager::Button::Up) ||
-                    DictUtils::dictionaryPageButtonTriggered(mappedInput, true);
-  if (next) changePage(1);
-  if (prev) changePage(-1);
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Right) ||
+      mappedInput.wasReleased(MappedInputManager::Button::Down) ||
+      DictUtils::dictionaryPageButtonTriggered(mappedInput, false)) {
+    forward();
+  } else if (mappedInput.wasReleased(MappedInputManager::Button::Left) ||
+             mappedInput.wasReleased(MappedInputManager::Button::Up) ||
+             DictUtils::dictionaryPageButtonTriggered(mappedInput, true)) {
+    backward();
+  }
 }
 
 void JapaneseLookupActivity::render(RenderLock&&) {
-  if (!laidOut_) layoutPanel();
-
+  if (!laidOutPanel_) layoutPanel();
+  runs_.clear();
   renderer.fillRect(panel_.x, panel_.y, panel_.width, panel_.height, false);
   renderer.drawRect(panel_.x, panel_.y, panel_.width, panel_.height, kBorder, true);
-
-  const int left = panel_.x + kPanelPadding;
-  int y = panel_.y + kPanelPadding;
+  const int left = panel_.x + kPad;
   const int lineH = renderer.getLineHeight(fontId_);
 
-  if (!found_) {
+  if (entries_.empty()) {
     const char* message = DictIndex::isAvailable() ? tr(STR_JP_NO_ENTRY) : tr(STR_JP_DICT_NOT_INSTALLED);
-    // The first few characters of the tapped text, cut on a codepoint boundary.
     std::string shown;
     const auto* p = reinterpret_cast<const unsigned char*>(scanText_.c_str());
     for (int n = 0; n < 6; ++n) {
@@ -268,47 +664,85 @@ void JapaneseLookupActivity::render(RenderLock&&) {
       utf8AppendCodepoint(cp, shown);
     }
     renderer.ensureSdCardFontReady(fontId_, shown.c_str(), 0x03);
-    renderer.drawText(fontId_, left, y, shown.c_str(), true, EpdFontFamily::BOLD);
-    renderer.drawText(UI_12_FONT_ID, left, y + lineH + kPanelPadding, message, true);
+    renderer.drawText(fontId_, left, panel_.y + kPad, shown.c_str(), true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, left, panel_.y + kPad + lineH + kPad, message, true);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
     return;
   }
 
-  // Headword, with the page text it matched when that differs (a conjugated form).
-  std::string head = headword_;
-  if (!matchedText_.empty() && matchedText_ != headword_) {
-    head += "  \xE2\x86\x90 ";  // ←
-    head += matchedText_;
+  const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
+  renderer.ensureSdCardFontReady(fontId_, (entry.headword + entry.reading + entry.surface).c_str(), 0x03);
+  bodyTop_ = drawHeader(entry);
+  const int footH = renderer.getLineHeight(SMALL_FONT_ID) + 6;
+  bodyBottom_ = panel_.y + panel_.height - kPad / 2 - footH;
+  if (laidOutEntry_ != entryIndex_) {
+    layoutEntry();
+    screen_ = std::clamp(screen_, 0, static_cast<int>(screenStarts_.size()) - 1);
   }
-  renderer.drawText(fontId_, left, y, head.c_str(), true, EpdFontFamily::BOLD);
-  y += lineH + kPanelPadding / 2;
-  renderer.drawLine(left, y - kPanelPadding / 4, panel_.x + panel_.width - kPanelPadding, y - kPanelPadding / 4, true);
 
-  const int first = page_ * linesPerPage_;
-  const int last = std::min(static_cast<int>(lines_.size()), first + linesPerPage_);
-  {
-    std::string visible = head;
-    for (int i = first; i < last; ++i) visible += lines_[static_cast<size_t>(i)];
-    renderer.ensureSdCardFontReady(fontId_, visible.c_str(), 0x03);
-  }
-  for (int i = first; i < last; ++i) {
-    if (!lines_[static_cast<size_t>(i)].empty()) {
-      renderer.drawText(fontId_, left, y, lines_[static_cast<size_t>(i)].c_str(), true);
+  // Body: this screen's lines.
+  const size_t first = screenStarts_[static_cast<size_t>(screen_)];
+  const size_t last =
+      static_cast<size_t>(screen_) + 1 < screenStarts_.size() ? screenStarts_[screen_ + 1] : lines_.size();
+  int y = bodyTop_;
+  for (size_t i = first; i < last; ++i) {
+    const Line& line = lines_[i];
+    const int x = left + line.indent;
+    switch (line.kind) {
+      case Line::Kind::Text:
+        renderer.drawText(fontId_, x, y, line.text.c_str(), true);
+        runs_.push_back({x, y, renderer.getTextWidth(fontId_, line.text.c_str()), line.height, 256, i});
+        break;
+      case Line::Kind::Small:
+        renderer.drawTextScaled(fontId_, x, y, line.text.c_str(), kSmallScale, true);
+        runs_.push_back(
+            {x, y, renderer.getTextWidthScaled(fontId_, line.text.c_str(), kSmallScale), line.height, kSmallScale, i});
+        break;
+      case Line::Kind::SenseHead: {
+        int cx = x;
+        if (!line.text.empty()) {
+          renderer.drawText(fontId_, cx, y + (line.height - lineH) / 2, line.text.c_str(), true, EpdFontFamily::BOLD);
+          cx += renderer.getTextWidth(fontId_, "00.", EpdFontFamily::BOLD);
+        }
+        // Tag chips: small labels in rounded boxes, as Yomitan draws part-of-speech tags.
+        for (const auto& chip : line.chips) {
+          const int tw = renderer.getTextWidthScaled(fontId_, chip.c_str(), kChipScale);
+          const int cw = tw + 10;
+          if (cx + cw > panel_.x + panel_.width - kPad) break;
+          renderer.drawRoundedRect(cx, y + 1, cw, line.height - 2, 1, 5, true);
+          renderer.drawTextScaled(fontId_, cx + 5, y + 3, chip.c_str(), kChipScale, true);
+          cx += cw + 4;
+        }
+        break;
+      }
+      case Line::Kind::Gap:
+        break;
     }
-    y += lineH;
+    y += line.height;
   }
 
-  // Footer: dictionary name and page.
-  char footer[64];
-  const char* title = DictIndex::slotTitle(DictIndex::DICT_JMDICT);
-  if (pageCount_ > 1) {
-    snprintf(footer, sizeof(footer), "%s  %d/%d", (title && *title) ? title : "JMdict", page_ + 1, pageCount_);
+  // Footer: the dictionary, the entry's place among the entries, and a mark when the entry goes on.
+  char footer[96];
+  if (entries_.size() > 1) {
+    snprintf(footer, sizeof(footer), "%s   %d/%d", entry.source.c_str(), entryIndex_ + 1,
+             static_cast<int>(entries_.size()));
   } else {
-    snprintf(footer, sizeof(footer), "%s", (title && *title) ? title : "JMdict");
+    snprintf(footer, sizeof(footer), "%s", entry.source.c_str());
   }
-  const int footY = panel_.y + panel_.height - kPanelPadding / 2 - renderer.getLineHeight(SMALL_FONT_ID);
+  const int footY = panel_.y + panel_.height - kPad / 2 - renderer.getLineHeight(SMALL_FONT_ID);
   const int footW = renderer.getTextWidth(SMALL_FONT_ID, footer);
-  renderer.drawText(SMALL_FONT_ID, panel_.x + panel_.width - kPanelPadding - footW, footY, footer, true);
-
+  renderer.drawText(SMALL_FONT_ID, panel_.x + panel_.width - kPad - footW, footY, footer, true);
+  if (static_cast<size_t>(screen_) + 1 < screenStarts_.size()) {
+    // A small downward triangle: more of this entry on the next screen.
+    const int tx = left;
+    const int ty = footY + 4;
+    const int xs[] = {tx, tx + 12, tx + 6};
+    const int ys[] = {ty, ty, ty + 8};
+    renderer.fillPolygon(xs, ys, 3, true);
+  }
+  if (depth_ > 0) {
+    // Stacked lookups: one dot per panel underneath.
+    for (int d = 0; d < depth_; ++d) renderer.fillRect(left + 24 + d * 8, footY + 6, 4, 4, true);
+  }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
