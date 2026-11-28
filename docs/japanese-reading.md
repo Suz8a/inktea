@@ -81,6 +81,16 @@ python3 tools/dict_convert/convert_jmdict.py --format yomitan --name grammar \
 A grammar entry shows its level, its sections (解説, 意味, 例文, 接続) and its examples. A word
 written in hiragana (くらい, ている) opens on its grammar pages, ahead of the vocabulary entries.
 
+**Choose and order them:** Settings > Reader > **Japanese Dictionaries** lists every installed
+Japanese dictionary (dictionaries merged into one file, like DOJG and Donna, are listed one by one).
+Tap a dictionary to show or hide it in lookups, and tap ▲ / ▼ to change the order its pages appear
+in; with buttons, Up/Down select, Confirm shows or hides, Left/Right move. The names dictionary
+(JMnedict) starts hidden. The choice is saved in `/.crosspoint/jp-dictionaries.txt`.
+
+**Dictionary font:** lookups use Settings > Reader > Font Options > **Dictionary Font** and
+**Dictionary Font Size**. Characters that font lacks (Japanese in a Latin font) are drawn with the
+**UI Fallback Font** (Settings > System > Device), so choose a Japanese font such as Klee One there.
+
 ### English, Spanish and other languages (StarDict)
 
 Use CrossInk's normal StarDict setup: one folder per dictionary under `/dictionaries/`

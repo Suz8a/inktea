@@ -59,6 +59,7 @@ enum class SettingAction {
   Language,
   DownloadLanguages,
   ManageHyphenation,
+  JapaneseDictionaries,
   FilenameFallbackFont,
   KeyboardLayouts,
   DownloadFonts,

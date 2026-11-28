@@ -481,6 +481,18 @@ bool GfxRenderer::setFilenameFallback(const int primaryFontId, const int composi
   return true;
 }
 
+bool GfxRenderer::attachFallbackFonts(const int fontId, const EpdFont* regular, const EpdFont* bold) {
+  const auto it = fontMap.find(fontId);
+  if (it == fontMap.end() || !regular || it->second.hasFallbackFonts()) return false;
+  it->second = it->second.withFallbackFonts(regular, bold);
+  return true;
+}
+
+void GfxRenderer::detachFallbackFonts(const int fontId) {
+  const auto it = fontMap.find(fontId);
+  if (it != fontMap.end()) it->second = it->second.withFallbackFonts(nullptr);
+}
+
 void GfxRenderer::clearFilenameFallbacks() {
   for (const auto& entry : filenameFontMap_) {
     const auto primary = fontMap.find(entry.first);

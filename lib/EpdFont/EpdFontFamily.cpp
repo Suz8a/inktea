@@ -204,12 +204,25 @@ const EpdFontData* EpdFontFamily::shapingData(const Style style) const {
 
 EpdFontFamily::GlyphData EpdFontFamily::findGlyphData(EpdGlyph& decoded, const uint32_t cp, const Style style) const {
   uint32_t index = 0;
+  // A scalable face answers every codepoint, with an empty glyph for the ones it lacks. When a
+  // fallback family is attached (a dictionary popup's font), ask its coverage first so a missing
+  // character reaches the fallback instead of drawing as a blank.
+  const auto covers = [&](const EpdFont* face) {
+#if CROSSINK_SCALABLE_FONTS
+    return !fallbackRegular || !face->data->dynamicGlyphHandler || face->hasCodepoint(cp);
+#else
+    (void)face;
+    return true;
+#endif
+  };
   const EpdFont* font = getFont(style);
-  if (const EpdGlyph* glyph = font->findGlyph(decoded, cp, &index)) {
-    return {font->data, glyph, index};
+  if (covers(font)) {
+    if (const EpdGlyph* glyph = font->findGlyph(decoded, cp, &index)) {
+      return {font->data, glyph, index};
+    }
   }
 
-  if (font != regular) {
+  if (font != regular && covers(regular)) {
     if (const EpdGlyph* glyph = regular->findGlyph(decoded, cp, &index)) {
       return {regular->data, glyph, index};
     }

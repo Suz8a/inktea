@@ -183,9 +183,36 @@ bool FilenameFontSystem::discover(std::vector<Family>& families) {
 }
 #endif
 
+bool FilenameFontSystem::attachTo(GfxRenderer& renderer, const int fontId) {
+#if CROSSINK_SCALABLE_FONTS
+  ScalableFontAccess access;
+  if (attachedFontId_ == fontId) return true;
+  detach(renderer);
+  if (!ensureLoaded(renderer) || !regular_) return false;
+  uint8_t points = renderer.getFontPointSize(fontId);
+  if (points == 0) points = 12;
+  const auto* regular = regular_->atSize(points);
+  const auto* bold = bold_ ? bold_->atSize(points) : nullptr;
+  if (!renderer.attachFallbackFonts(fontId, regular, bold)) return false;
+  attachedFontId_ = fontId;
+  return true;
+#else
+  (void)renderer;
+  (void)fontId;
+  return false;
+#endif
+}
+
+void FilenameFontSystem::detach(GfxRenderer& renderer) {
+  if (attachedFontId_ == 0) return;
+  renderer.detachFallbackFonts(attachedFontId_);
+  attachedFontId_ = 0;
+}
+
 void FilenameFontSystem::release(GfxRenderer& renderer) {
 #if CROSSINK_SCALABLE_FONTS
   ScalableFontAccess access;
+  detach(renderer);                   // the borrowed faces are about to go
   renderer.clearFilenameFallbacks();  // unregister borrowed font pointers first
   bold_.reset();
   regular_.reset();

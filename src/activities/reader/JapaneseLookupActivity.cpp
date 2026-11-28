@@ -12,9 +12,11 @@
 #include <cstring>
 
 #include "MappedInputManager.h"
+#include "FilenameFontSystem.h"
 #include "SdCardFontSystem.h"
 #include "fontIds.h"
 #include "util/DictionaryActivityUtils.h"
+#include "util/JapaneseDictionaryConfig.h"
 
 namespace {
 
@@ -54,16 +56,6 @@ uint32_t textHash(const std::string& text) {
     hash *= 16777619U;
   }
   return hash;
-}
-
-bool isHiraganaOnly(const std::string& text) {
-  const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
-  bool any = false;
-  while (const uint32_t cp = utf8NextCodepoint(&p)) {
-    if (!(cp >= 0x3041 && cp <= 0x309F)) return false;
-    any = true;
-  }
-  return any;
 }
 
 bool isKanaOnly(const std::string& text) {
@@ -340,7 +332,11 @@ JapaneseLookupActivity::JapaneseLookupActivity(GfxRenderer& renderer, MappedInpu
 // The Dictionary Font and Dictionary Font Size settings, as CrossInk's own definition popup applies
 // them: the family at that size, or the reading family at that size, or the reading font as is.
 void JapaneseLookupActivity::activateFont() {
-  if (dictionaryFontFamily_.empty() && dictionaryFontPointSize_ == 0) return;
+  if (dictionaryFontFamily_.empty() && dictionaryFontPointSize_ == 0) {
+    // The reading font as is, borrowing the UI Fallback Font for anything it lacks.
+    attachedFallback_ = filenameFontSystem.attachTo(renderer, fontId_);
+    return;
+  }
   const DictionaryFontActivation activation =
       sdFontSystem.activateDictionaryFont(renderer, dictionaryFontFamily_.c_str(), dictionaryFontPointSize_);
   if (activation.fontId != 0) fontId_ = activation.fontId;
@@ -375,7 +371,9 @@ void JapaneseLookupActivity::onEnter() {
 void JapaneseLookupActivity::onExit() {
   // The reader redraws its page with the reading font; a stacked parent re-activates its own font.
   if (usingDictionaryFont_) sdFontSystem.restoreReaderFont(renderer);
+  if (attachedFallback_) filenameFontSystem.detach(renderer);
   usingDictionaryFont_ = false;
+  attachedFallback_ = false;
   DictIndex::releaseCaches();
   entries_.clear();
   entries_.shrink_to_fit();
@@ -383,11 +381,6 @@ void JapaneseLookupActivity::onExit() {
   lines_.shrink_to_fit();
   runs_.clear();
   Activity::onExit();
-}
-
-static const char* slotName(const uint8_t dict, const char* fallback) {
-  const char* title = DictIndex::slotTitle(dict);
-  return (title && *title) ? title : fallback;
 }
 
 void JapaneseLookupActivity::addEntriesFrom(const std::string& definition, const std::string& headword,
@@ -419,10 +412,13 @@ void JapaneseLookupActivity::lookUp() {
   const std::string headword = result.entry.headword;
   const std::string surface = scanText_.substr(0, std::min(result.matchLength, scanText_.size()));
   const uint8_t found = result.entry.sourceDict ? result.entry.sourceDict : DictIndex::DICT_JMDICT;
-  const char* fallback = found == DictIndex::DICT_NAMES     ? "Names"
-                         : found == DictIndex::DICT_GRAMMAR ? "Grammar"
-                                                            : "JMdict";
-  addEntriesFrom(result.entry.definition, headword, slotName(found, fallback), found == DictIndex::DICT_GRAMMAR);
+  // The dictionaries the reader turned off in Settings > Reader > Japanese Dictionaries, and their order.
+  JapaneseDictionaryConfig config;
+  config.load();
+  const std::string foundName = found == DictIndex::DICT_NAMES     ? JapaneseDictionaryConfig::namesName()
+                                : found == DictIndex::DICT_GRAMMAR ? JapaneseDictionaryConfig::grammarName()
+                                                                   : JapaneseDictionaryConfig::vocabName();
+  addEntriesFrom(result.entry.definition, headword, foundName, found == DictIndex::DICT_GRAMMAR);
 
   // The same headword in the other dictionaries, each on pages of its own.
   struct Other {
@@ -431,39 +427,45 @@ void JapaneseLookupActivity::lookUp() {
     const char* dat;
     const char* name;
   };
+  const std::string grammarName = JapaneseDictionaryConfig::grammarName();
+  const std::string namesName = JapaneseDictionaryConfig::namesName();
   const Other others[] = {
-      {DictIndex::DICT_GRAMMAR, DictIndex::grammarIdxPath(), DictIndex::grammarDatPath(), "Grammar"},
-      {DictIndex::DICT_NAMES, DictIndex::namesIdxPath(), DictIndex::namesDatPath(), "Names"},
+      {DictIndex::DICT_GRAMMAR, DictIndex::grammarIdxPath(), DictIndex::grammarDatPath(), grammarName.c_str()},
+      {DictIndex::DICT_NAMES, DictIndex::namesIdxPath(), DictIndex::namesDatPath(), namesName.c_str()},
   };
   for (const auto& other : others) {
     if (other.dict == found) continue;
+    // A hidden names dictionary is not searched at all; a merged grammar file holds several
+    // dictionaries, so it is read and its entries filtered by their own names below.
+    if (other.dict == DictIndex::DICT_NAMES && !config.enabled(other.name)) continue;
     DictEntry extra;
     if (DictIndex::lookupInFile(headword.c_str(), other.idx, other.dat, extra) && !extra.definition.empty()) {
-      addEntriesFrom(extra.definition, headword, slotName(other.dict, other.name),
-                     other.dict == DictIndex::DICT_GRAMMAR);
+      addEntriesFrom(extra.definition, headword, other.name, other.dict == DictIndex::DICT_GRAMMAR);
     }
   }
 
-  // One page for each kanji of the word, when a kanji dictionary is installed.
+  // One page for each kanji of the word, when a kanji dictionary is installed and shown.
   const auto* p = reinterpret_cast<const unsigned char*>(headword.c_str());
-  int kanjiPages = 0;
+  int kanjiPages = config.enabled(JapaneseDictionaryConfig::kanjiName()) ? 0 : kMaxKanjiPages;
   while (const uint32_t cp = utf8NextCodepoint(&p)) {
     if (kanjiPages >= kMaxKanjiPages || cp < 0x3400) continue;
     char utf8[5] = {};
     utf8AppendCodepoint(utf8, cp);
     DictEntry kanji;
     if (!DictIndex::lookupKanji(utf8, kanji) || kanji.definition.empty()) continue;
-    Entry entry = parseEntry(kanji.definition, utf8, slotName(DictIndex::DICT_KANJI, "Kanji"));
+    Entry entry = parseEntry(kanji.definition, utf8, JapaneseDictionaryConfig::kanjiName());
     entry.kanji = true;
     entries_.push_back(std::move(entry));
     ++kanjiPages;
   }
 
-  // A word written in hiragana (くらい, ている) is most often the grammar point: its grammar pages
-  // come first, ahead of the vocabulary entries that share its reading.
-  if (isHiraganaOnly(surface)) {
-    std::stable_partition(entries_.begin(), entries_.end(), [](const Entry& e) { return e.grammar; });
-  }
+  // Hidden dictionaries drop out; the rest follow the configured order (each dictionary's own
+  // entries keep their order).
+  entries_.erase(std::remove_if(entries_.begin(), entries_.end(),
+                                [&](const Entry& e) { return !config.enabled(e.source); }),
+                 entries_.end());
+  std::stable_sort(entries_.begin(), entries_.end(),
+                   [&](const Entry& a, const Entry& b) { return config.rank(a.source) < config.rank(b.source); });
   if (!entries_.empty()) {
     if (surface != headword) entries_.front().surface = surface;
     // The book's own furigana, when the dictionary reads the word differently.

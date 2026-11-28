@@ -112,11 +112,19 @@ class SdCardFontSystem {
   // targetPointSize of zero follows the active reader size. The selected file
   // still uses the closest installed size, so a removed font file degrades
   // safely without retaining another family or size cache in RAM.
+  // The returned font also borrows the UI Fallback Font for characters it lacks (Japanese in a
+  // Latin dictionary font), until restoreReaderFont().
   DictionaryFontActivation activateDictionaryFont(GfxRenderer& renderer, const char* familyName,
                                                   uint8_t targetPointSize = 0);
 
   // Restore the saved reader font after a dictionary lookup and return its ID.
   int restoreReaderFont(GfxRenderer& renderer);
+
+ private:
+  DictionaryFontActivation activateDictionaryFontImpl(GfxRenderer& renderer, const char* familyName,
+                                                      uint8_t targetPointSize);
+
+ public:
 
   /// Access the registry (e.g. for settings UI to enumerate available fonts).
   const SdCardFontRegistry& registry() const { return registry_; }

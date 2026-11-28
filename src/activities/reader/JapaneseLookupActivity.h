@@ -90,6 +90,7 @@ class JapaneseLookupActivity final : public Activity {
   std::string dictionaryFontFamily_;
   uint8_t dictionaryFontPointSize_;
   bool usingDictionaryFont_ = false;
+  bool attachedFallback_ = false;
 
   std::vector<Entry> entries_;
   std::vector<uint32_t> seenHashes_;  // entries already shown, by their text

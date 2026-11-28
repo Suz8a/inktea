@@ -28,6 +28,7 @@
 #include "FilenameFontSystem.h"
 #include "FontSelectionActivity.h"
 #include "HyphenationManagerActivity.h"
+#include "JapaneseDictionariesActivity.h"
 #include "activities/home/FileBrowserActivity.h"
 #include "util/PluginEvents.h"
 #if CROSSINK_SCALABLE_FONTS
@@ -1686,6 +1687,13 @@ void SettingsActivity::toggleCurrentSetting() {
       }
       case SettingAction::FilenameFallbackFont:
         openFilenameFontPicker();
+        break;
+      case SettingAction::JapaneseDictionaries:
+        if (auto dictionaries = makeUniqueNoThrow<JapaneseDictionariesActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(dictionaries), [](const ActivityResult&) {});
+        } else {
+          LOG_ERR("JPDICT", "OOM: Japanese dictionaries settings");
+        }
         break;
       case SettingAction::ManageHyphenation:
         if (auto manager = makeUniqueNoThrow<HyphenationManagerActivity>(renderer, mappedInput)) {

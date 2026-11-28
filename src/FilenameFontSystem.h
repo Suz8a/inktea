@@ -34,9 +34,14 @@ class FilenameFontSystem {
   void invalidate() { dirty_.store(true, std::memory_order_release); }
   void invalidateForPath(const char* path);
   uint32_t fingerprint() const;
+  // Lets fontId borrow the selected fallback family (at fontId's point size) for glyphs it lacks,
+  // while a dictionary popup is open. One font at a time; detach() undoes it.
+  bool attachTo(GfxRenderer& renderer, int fontId);
+  void detach(GfxRenderer& renderer);
 
  private:
   std::atomic<bool> dirty_{true};
+  int attachedFontId_ = 0;
 #if CROSSINK_SCALABLE_FONTS
   unsigned suspensionCount_ = 0;
   char attemptedFamily_[64] = {};

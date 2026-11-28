@@ -39,6 +39,7 @@ class EpdFontFamily {
   int sizeFamilyId() const { return sizeFamilyId_; }
   uint8_t pointSize() const { return pointSize_; }
   // Missing glyphs retain their own font data and share the primary baseline.
+  bool hasFallbackFonts() const { return fallbackRegular != nullptr; }
   EpdFontFamily withFallbackFonts(const EpdFont* regularFont, const EpdFont* boldFont = nullptr) const {
     auto family = *this;
     family.fallbackRegular = regularFont;

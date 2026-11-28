@@ -387,7 +387,14 @@ uint8_t SdCardFontSystem::resolveLegacySizeStep(const char* familyName, const ui
 }
 
 DictionaryFontActivation SdCardFontSystem::activateDictionaryFont(GfxRenderer& renderer, const char* familyName,
-                                                                  uint8_t targetPointSize) {
+                                                                  const uint8_t targetPointSize) {
+  const DictionaryFontActivation activation = activateDictionaryFontImpl(renderer, familyName, targetPointSize);
+  if (activation.fontId != 0) filenameFontSystem.attachTo(renderer, activation.fontId);
+  return activation;
+}
+
+DictionaryFontActivation SdCardFontSystem::activateDictionaryFontImpl(GfxRenderer& renderer, const char* familyName,
+                                                                      uint8_t targetPointSize) {
 #if CROSSINK_SCALABLE_FONTS
   ScalableFontAccess access;
 #endif
@@ -497,6 +504,7 @@ int SdCardFontSystem::restoreReaderFont(GfxRenderer& renderer) {
 #if CROSSINK_SCALABLE_FONTS
   ScalableFontAccess access;
 #endif
+  filenameFontSystem.detach(renderer);
   const char* familyName = SETTINGS.sdFontFamilyName;
   if (!familyName || familyName[0] == '\0') {
     if (!manager_.currentFamilyName().empty()) manager_.unloadAll(renderer);
