@@ -68,6 +68,19 @@ python3 tools/dict_convert/convert_jmdict.py --input kanjidic-yomitan.zip --name
 
 or the [Matcha Reader Tools](https://eszter007.github.io/matcha-reader-tools/) page in a browser.
 
+Grammar dictionaries you use in Yomitan or Hoshi (for example DOJG and どんなときどう使う
+日本語表現文型辞典) go in the grammar slot. Several merge into one file, and each entry keeps its
+dictionary's name in the panel footer:
+
+```bash
+python3 tools/dict_convert/convert_jmdict.py --format yomitan --name grammar \
+  --input dojg-consolidated-v1_01.zip --input "どんなときどう使う 日本語表現文型辞典_1_05.zip" \
+  --output-dir "/Volumes/XTEINK SD/dictionaries/jp/"
+```
+
+A grammar entry shows its level, its sections (解説, 意味, 例文, 接続) and its examples. A word
+written in hiragana (くらい, ている) opens on its grammar pages, ahead of the vocabulary entries.
+
 ### English, Spanish and other languages (StarDict)
 
 Use CrossInk's normal StarDict setup: one folder per dictionary under `/dictionaries/`
