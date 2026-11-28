@@ -115,6 +115,28 @@ void trimSpaces(std::string& s) {
 
 bool startsWith(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
 
+// The sources a converted entry credits on its last line ("JMdict | Tatoeba"): not part of the entry.
+bool isCreditLine(const std::string& line) {
+  static const char* const kSources[] = {"JMdict", "JMnedict", "Tatoeba", "Jitendex", "KANJIDIC"};
+  size_t i = 0;
+  bool any = false;
+  while (i < line.size()) {
+    while (i < line.size() && (line[i] == ' ' || line[i] == '|')) ++i;
+    if (i >= line.size()) break;
+    bool matched = false;
+    for (const char* source : kSources) {
+      const size_t n = strlen(source);
+      if (line.compare(i, n, source) == 0) {
+        i += n;
+        matched = any = true;
+        break;
+      }
+    }
+    if (!matched) return false;
+  }
+  return any;
+}
+
 // "[5-dan] [transitive]": a line of nothing but bracketed tags.
 bool parseTagLine(const std::string& line, std::vector<std::string>& tags) {
   if (line.empty() || line[0] != '[') return false;
@@ -156,13 +178,18 @@ JapaneseLookupActivity::Entry parseEntry(const std::string& text, std::string he
     return *sense;
   };
   size_t start = 0;
+  bool blankBefore = false;
   while (start <= body.size()) {
     size_t end = body.find('\n', start);
     if (end == std::string::npos) end = body.size();
     std::string line = body.substr(start, end - start);
     start = end + 1;
     trimSpaces(line);
-    if (!line.empty()) {
+    if (line.empty()) {
+      blankBefore = true;
+    } else if (isCreditLine(line)) {
+      blankBefore = false;
+    } else {
       if (entry.reading.empty() && entry.senses.empty() && startsWith(line, kOpenLenticular)) {
         const size_t close = line.find(kCloseLenticular);
         if (close != std::string::npos) {
@@ -184,7 +211,9 @@ JapaneseLookupActivity::Entry parseEntry(const std::string& text, std::string he
         auto& s = (sense && sense->glosses.empty() && sense->tags.empty()) ? *sense : newSense();
         s.tags = std::move(tags);
       } else if (bullet) {
-        (sense ? *sense : newSense()).glosses.push_back(rest);
+        // A blank line before a gloss starts the next sense of the same word class.
+        const bool nextSense = blankBefore && sense && (!sense->glosses.empty() || !sense->notes.empty());
+        (sense && !nextSense ? *sense : newSense()).glosses.push_back(rest);
       } else if (rest.size() > 3 && rest[0] >= '1' && rest[0] <= '9' &&
                  (rest[1] == '.' || (rest[1] >= '0' && rest[1] <= '9' && rest[2] == '.'))) {
         const size_t dot = rest.find('.');
@@ -194,6 +223,7 @@ JapaneseLookupActivity::Entry parseEntry(const std::string& text, std::string he
       } else {
         (sense ? *sense : newSense()).notes.push_back(rest);
       }
+      blankBefore = false;
     }
     if (end >= body.size()) break;
   }
@@ -404,7 +434,10 @@ void JapaneseLookupActivity::layoutEntry() {
   }
   for (size_t i = 0; i < entry.senses.size(); ++i) {
     const Sense& sense = entry.senses[i];
-    if (numbered || !sense.tags.empty()) {
+    // A sense with tags gets a head line (number and chips); without tags its number goes beside
+    // the first gloss instead of on a line of its own.
+    const bool headLine = !sense.tags.empty();
+    if (headLine) {
       Line head;
       head.kind = Line::Kind::SenseHead;
       head.height = chipH;
@@ -418,10 +451,12 @@ void JapaneseLookupActivity::layoutEntry() {
       if (!glosses.empty()) glosses += "; ";
       glosses += g;
     }
+    const size_t firstGloss = lines_.size();
     if (!glosses.empty()) wrapText(glosses, width, 256, Line::Kind::Text, indent);
+    if (numbered && !headLine && firstGloss < lines_.size()) lines_[firstGloss].label = std::to_string(i + 1) + ".";
     // Examples: the Japanese sentence at body size, its translation smaller below it.
     for (const auto& note : sense.notes) {
-      if (containsJapanese(note)) {
+      if (containsJapanese(note) && !startsWith(note, "\xE2\x86\x92")) {  // not a "→ Note" remark
         wrapText(note, width, 256, Line::Kind::Text, indent + numberIndent / 2);
       } else {
         wrapText(note, width, kSmallScale, Line::Kind::Small, indent + numberIndent / 2);
@@ -690,6 +725,7 @@ void JapaneseLookupActivity::render(RenderLock&&) {
     const int x = left + line.indent;
     switch (line.kind) {
       case Line::Kind::Text:
+        if (!line.label.empty()) renderer.drawText(fontId_, left, y, line.label.c_str(), true, EpdFontFamily::BOLD);
         renderer.drawText(fontId_, x, y, line.text.c_str(), true);
         runs_.push_back({x, y, renderer.getTextWidth(fontId_, line.text.c_str()), line.height, 256, i});
         break;

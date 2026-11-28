@@ -55,6 +55,7 @@ class JapaneseLookupActivity final : public Activity {
     int indent = 0;
     int height = 0;
     std::string text;               // Text / Small / the sense number for SenseHead
+    std::string label;              // a sense number drawn before a Text line, left of its indent
     std::vector<std::string> chips;  // SenseHead tags
   };
 
