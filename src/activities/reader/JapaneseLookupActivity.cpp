@@ -47,6 +47,25 @@ bool containsJapanese(const std::string& text) {
   return false;
 }
 
+uint32_t textHash(const std::string& text) {
+  uint32_t hash = 2166136261U;
+  for (const char c : text) {
+    hash ^= static_cast<uint8_t>(c);
+    hash *= 16777619U;
+  }
+  return hash;
+}
+
+bool isHiraganaOnly(const std::string& text) {
+  const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
+  bool any = false;
+  while (const uint32_t cp = utf8NextCodepoint(&p)) {
+    if (!(cp >= 0x3041 && cp <= 0x309F)) return false;
+    any = true;
+  }
+  return any;
+}
+
 bool isKanaOnly(const std::string& text) {
   const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
   bool any = false;
@@ -160,10 +179,81 @@ bool parseTagLine(const std::string& line, std::vector<std::string>& tags) {
 
 // Parses one entry of the converter's text format: a 【reading】｛furigana｝｟pitch｠ line, then
 // senses made of a tag line, "•" glosses and example/remark lines.
+// A merged dictionary names each entry's source on a first line led by U+E001.
+void takeSourceLine(std::string& body, std::string& source) {
+  static constexpr char kSourceMarker[] = "\xEE\x80\x81";
+  while (!body.empty() && (body.front() == '\n' || body.front() == ' ')) body.erase(0, 1);
+  if (!startsWith(body, kSourceMarker)) return;
+  const size_t end = body.find('\n');
+  source = body.substr(3, end == std::string::npos ? std::string::npos : end - 3);
+  trimSpaces(source);
+  body = end == std::string::npos ? std::string() : body.substr(end + 1);
+}
+
+// Lines grammar dictionaries carry for a web browser: search and source links.
+bool isLinkLine(const std::string& line) {
+  return line.find("google.com/") != std::string::npos || line.find("neocities.org") != std::string::npos ||
+         line.find("http://") != std::string::npos || line.find("https://") != std::string::npos;
+}
+
+// A grammar entry (DOJG, Donna): an optional "文法項目 | くらい | 基本" header, a heading line such as
+// ている〈進行・継続〉, then sections ([解説], [例文A], 接続) of explanation and example lines.
+JapaneseLookupActivity::Entry parseGrammarEntry(const std::string& text, const std::string& headword,
+                                                const std::string& source) {
+  JapaneseLookupActivity::Entry entry;
+  entry.grammar = true;
+  entry.source = source;
+  entry.headword = headword;
+  std::string body = text;
+  takeSourceLine(body, entry.source);
+  JapaneseLookupActivity::Sense* section = nullptr;
+  const auto newSection = [&](std::string name) -> JapaneseLookupActivity::Sense& {
+    entry.senses.emplace_back();
+    section = &entry.senses.back();
+    if (!name.empty()) section->tags.push_back(std::move(name));
+    return *section;
+  };
+  size_t start = 0;
+  bool content = false;
+  while (start <= body.size()) {
+    size_t end = body.find('\n', start);
+    if (end == std::string::npos) end = body.size();
+    std::string line = body.substr(start, end - start);
+    start = end + 1;
+    trimSpaces(line);
+    if (!line.empty() && !isLinkLine(line)) {
+      if (startsWith(line, "\xE6\x96\x87\xE6\xB3\x95\xE9\xA0\x85\xE7\x9B\xAE")) {  // 文法項目 | X | level
+        const size_t lastBar = line.rfind('|');
+        std::string level = lastBar == std::string::npos ? std::string() : line.substr(lastBar + 1);
+        trimSpaces(level);
+        if (!level.empty()) newSection(level);
+      } else if (!content && entry.reading.empty() && startsWith(line, kOpenLenticular)) {
+        const size_t close = line.find(kCloseLenticular);
+        if (close != std::string::npos) entry.reading = line.substr(3, close - 3);
+      } else if (line.size() > 2 && line.front() == '[' && line.back() == ']' &&
+                 line.find(']') == line.size() - 1) {
+        newSection(line.substr(1, line.size() - 2));
+      } else if (line == "\xE6\x8E\xA5\xE7\xB6\x9A") {  // 接続
+        newSection(line);
+      } else if (!content && (line == entry.reading || line == headword)) {
+        // The heading repeats the reading or the headword: already in the header.
+      } else if (!content && entry.subtitle.empty() && line.find("\xE3\x80\x88") != std::string::npos) {  // 〈
+        entry.subtitle = line;
+      } else {
+        (section ? *section : newSection("")).notes.push_back(line);
+        content = true;
+      }
+    }
+    if (end >= body.size()) break;
+  }
+  return entry;
+}
+
 JapaneseLookupActivity::Entry parseEntry(const std::string& text, std::string headword, const std::string& source) {
   JapaneseLookupActivity::Entry entry;
   entry.source = source;
   std::string body = text;
+  takeSourceLine(body, entry.source);
   // Another headword the same text can be: "→ 分かつ" heads its own entry.
   if (startsWith(body, "\xE2\x86\x92 ")) {
     const size_t end = body.find('\n');
@@ -301,20 +391,26 @@ static const char* slotName(const uint8_t dict, const char* fallback) {
 }
 
 void JapaneseLookupActivity::addEntriesFrom(const std::string& definition, const std::string& headword,
-                                            const std::string& source) {
+                                            const std::string& source, const bool grammar) {
   size_t start = 0;
   while (start < definition.size()) {
     size_t end = definition.find(kEntrySep, start);
     if (end == std::string::npos) end = definition.size();
     const std::string chunk = definition.substr(start, end - start);
     start = end + sizeof(kEntrySep) - 1;
-    Entry entry = parseEntry(chunk, headword, source);
+    // One dictionary entry is indexed once per spelling (暗い, 冥い read くらい), so the same text can
+    // arrive several times: show it once.
+    const uint32_t hash = textHash(chunk);
+    if (std::find(seenHashes_.begin(), seenHashes_.end(), hash) != seenHashes_.end()) continue;
+    seenHashes_.push_back(hash);
+    Entry entry = grammar ? parseGrammarEntry(chunk, headword, source) : parseEntry(chunk, headword, source);
     if (!entry.senses.empty() || !entry.reading.empty()) entries_.push_back(std::move(entry));
     if (end >= definition.size()) break;
   }
 }
 
 void JapaneseLookupActivity::lookUp() {
+  seenHashes_.clear();
   WordLookupResult result;
   if (!WordLookup::lookup(scanText_, 0, result, true, precedingCp_) || result.entry.definition.empty()) {
     LOG_INF("JPL", "No entry for lookup text");
@@ -326,7 +422,7 @@ void JapaneseLookupActivity::lookUp() {
   const char* fallback = found == DictIndex::DICT_NAMES     ? "Names"
                          : found == DictIndex::DICT_GRAMMAR ? "Grammar"
                                                             : "JMdict";
-  addEntriesFrom(result.entry.definition, headword, slotName(found, fallback));
+  addEntriesFrom(result.entry.definition, headword, slotName(found, fallback), found == DictIndex::DICT_GRAMMAR);
 
   // The same headword in the other dictionaries, each on pages of its own.
   struct Other {
@@ -343,7 +439,8 @@ void JapaneseLookupActivity::lookUp() {
     if (other.dict == found) continue;
     DictEntry extra;
     if (DictIndex::lookupInFile(headword.c_str(), other.idx, other.dat, extra) && !extra.definition.empty()) {
-      addEntriesFrom(extra.definition, headword, slotName(other.dict, other.name));
+      addEntriesFrom(extra.definition, headword, slotName(other.dict, other.name),
+                     other.dict == DictIndex::DICT_GRAMMAR);
     }
   }
 
@@ -362,6 +459,11 @@ void JapaneseLookupActivity::lookUp() {
     ++kanjiPages;
   }
 
+  // A word written in hiragana (くらい, ている) is most often the grammar point: its grammar pages
+  // come first, ahead of the vocabulary entries that share its reading.
+  if (isHiraganaOnly(surface)) {
+    std::stable_partition(entries_.begin(), entries_.end(), [](const Entry& e) { return e.grammar; });
+  }
   if (!entries_.empty()) {
     if (surface != headword) entries_.front().surface = surface;
     // The book's own furigana, when the dictionary reads the word differently.
@@ -434,11 +536,11 @@ void JapaneseLookupActivity::layoutEntry() {
   const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
   const int width = panel_.width - 2 * kPad;
   const int numberIndent = renderer.getTextWidth(fontId_, "00.", EpdFontFamily::BOLD);
-  const bool numbered = entry.senses.size() > 1;
+  const bool numbered = entry.senses.size() > 1 && !entry.grammar;
   const int chipH = renderer.getLineHeight(fontId_) * kChipScale / 256 + 6;
 
   // Everything on the page is measured first, so its glyphs are loaded before wrapping.
-  std::string all = entry.headword + entry.reading + entry.bookReading;
+  std::string all = entry.headword + entry.reading + entry.bookReading + entry.subtitle;
   for (const auto& sense : entry.senses) {
     for (const auto& s : sense.glosses) all += s;
     for (const auto& s : sense.notes) all += s;
@@ -446,6 +548,7 @@ void JapaneseLookupActivity::layoutEntry() {
   }
   renderer.ensureSdCardFontReady(fontId_, all.c_str(), 0x03);
 
+  if (!entry.subtitle.empty()) wrapText(entry.subtitle, width, 256, Line::Kind::Heading, 0);
   if (!entry.bookReading.empty()) {
     std::string text = tr(STR_JP_IN_THIS_BOOK);
     text += " ";
@@ -475,11 +578,13 @@ void JapaneseLookupActivity::layoutEntry() {
     if (!glosses.empty()) wrapText(glosses, width, 256, Line::Kind::Text, indent);
     if (numbered && !headLine && firstGloss < lines_.size()) lines_[firstGloss].label = std::to_string(i + 1) + ".";
     // Examples: the Japanese sentence at body size, its translation smaller below it.
+    // Grammar sections run the full width; word senses indent their examples.
+    const int noteIndent = entry.grammar ? 0 : indent + numberIndent / 2;
     for (const auto& note : sense.notes) {
       if (containsJapanese(note) && !startsWith(note, "\xE2\x86\x92")) {  // not a "→ Note" remark
-        wrapText(note, width, 256, Line::Kind::Text, indent + numberIndent / 2);
+        wrapText(note, width, 256, Line::Kind::Text, noteIndent);
       } else {
-        wrapText(note, width, kSmallScale, Line::Kind::Small, indent + numberIndent / 2);
+        wrapText(note, width, kSmallScale, Line::Kind::Small, noteIndent);
       }
     }
     if (i + 1 < entry.senses.size()) {
@@ -775,6 +880,11 @@ void JapaneseLookupActivity::render(RenderLock&&) {
         }
         break;
       }
+      case Line::Kind::Heading:
+        renderer.drawText(fontId_, x, y, line.text.c_str(), true, EpdFontFamily::BOLD);
+        runs_.push_back({x, y, renderer.getTextWidth(fontId_, line.text.c_str(), EpdFontFamily::BOLD), line.height,
+                         256, i});
+        break;
       case Line::Kind::Gap:
         break;
     }

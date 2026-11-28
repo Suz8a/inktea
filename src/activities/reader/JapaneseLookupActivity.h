@@ -48,12 +48,14 @@ class JapaneseLookupActivity final : public Activity {
     std::string surface;      // the page text when it differs from the headword (a conjugated form)
     std::string bookReading;  // the book's furigana, when the dictionary reads it differently
     bool kanji = false;
+    bool grammar = false;     // a grammar-dictionary entry: sections instead of numbered senses
+    std::string subtitle;     // a grammar entry's own heading (ている〈進行・継続〉)
     std::vector<Sense> senses;
   };
 
   // A line of the laid-out entry body.
   struct Line {
-    enum class Kind : uint8_t { Text, Small, SenseHead, Gap };
+    enum class Kind : uint8_t { Text, Small, SenseHead, Gap, Heading };
     Kind kind = Kind::Text;
     int indent = 0;
     int height = 0;
@@ -90,6 +92,7 @@ class JapaneseLookupActivity final : public Activity {
   bool usingDictionaryFont_ = false;
 
   std::vector<Entry> entries_;
+  std::vector<uint32_t> seenHashes_;  // entries already shown, by their text
   int entryIndex_ = 0;
   int screen_ = 0;
   std::vector<Line> lines_;          // the current entry, laid out
@@ -103,7 +106,8 @@ class JapaneseLookupActivity final : public Activity {
 
   void activateFont();
   void lookUp();
-  void addEntriesFrom(const std::string& definition, const std::string& headword, const std::string& source);
+  void addEntriesFrom(const std::string& definition, const std::string& headword, const std::string& source,
+                      bool grammar = false);
   void layoutPanel();
   void layoutEntry();
   void wrapText(const std::string& text, int width, uint16_t scale, Line::Kind kind, int indent);
