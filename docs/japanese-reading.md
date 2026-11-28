@@ -106,11 +106,21 @@ Keep all dictionaries in `/dictionaries/` (not `/.dictionaries/`), so both looku
 
 **Settings > Controls > Tap Word to Look Up** (on by default).
 
-- **Tap once on a word.** In a Japanese book the panel shows the longest dictionary word starting at
-  the tapped character, with conjugations undone (読んで → 読む, 食べませんでした → 食べる), the
-  reading, the meanings, the book's own furigana for that word when it has one, and a page for each
-  kanji when a kanji dictionary is installed. The panel opens in the half of the screen away from
-  the word.
+- **Tap once on a word.** In a Japanese book a panel opens, laid out like Yomitan-based readers
+  such as Hoshi:
+  - the reading, with its **pitch accent** drawn over the kana (a line over the high morae and a
+    short stroke where the pitch drops) when the vocabulary was converted with `--pitch`;
+  - the headword, and the form on the page when it was conjugated (読む ← 読んでいました);
+  - part-of-speech and usage **tags** as small labels, numbered **senses**, and example sentences
+    with their translations;
+  - the book's own furigana for the word when the dictionary reads it differently;
+  - **one page per entry and per dictionary**: every vocabulary entry for the word (本 ほん, 本 もと),
+    then grammar and names entries, then one page per kanji. The footer names the dictionary and
+    the page (`Jitendex 1/3`).
+- **In the panel:** swipe left/right for the next or previous page, swipe up/down (or tap the
+  right/left half) to scroll a long entry, and **tap a Japanese word inside the entry** to look it
+  up in a panel stacked on top (dots in the footer count the stack). **Back** returns to the
+  previous panel; a tap outside the panel or **Confirm** closes them all.
 - In English, Spanish and other books, a tap opens CrossInk's StarDict definition for the tapped
   word (with its alternate-form search, history and clipping tools).
 - **In the panel:** tap the right or left half (or swipe, or use the page buttons) to page through
