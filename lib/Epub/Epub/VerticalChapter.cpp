@@ -44,29 +44,34 @@ bool isBlockTag(const char* name) {
   return false;
 }
 
-// Characters vertical text draws as others: the two- and three-em dashes (⸺ ⸻) that many Japanese
+// Characters vertical text draws as others. The two- and three-em dashes (⸺ ⸻) many Japanese
 // e-books use for ―― are missing from most Japanese fonts and absent from the rotation table, so
-// they are set as two or three horizontal bars (―), which every Japanese font has and which rotate.
+// they are set as two or three bars (―), which rotate. The half-width prolonged sound mark (ｰ),
+// which some books use for ―― in headings, is set as its full-width form (ー), which rotates.
 void substituteVerticalForms(std::string& text) {
-  static constexpr const char* kTwoEm = "\xE2\xB8\xBA";    // U+2E3A
-  static constexpr const char* kThreeEm = "\xE2\xB8\xBB";  // U+2E3B
-  static constexpr const char* kBar = "\xE2\x80\x95";      // U+2015
-  if (text.find("\xE2\xB8") == std::string::npos) return;
+  struct Substitution {
+    const char* from;  // UTF-8, 3 bytes
+    const char* to;
+  };
+  static constexpr Substitution kSubstitutions[] = {
+      {"\xE2\xB8\xBA", "\xE2\x80\x95\xE2\x80\x95"},              // ⸺ -> ――
+      {"\xE2\xB8\xBB", "\xE2\x80\x95\xE2\x80\x95\xE2\x80\x95"},  // ⸻ -> ―――
+      {"\xEF\xBD\xB0", "\xE3\x83\xBC"},                          // ｰ -> ー
+  };
+  if (text.find("\xE2\xB8") == std::string::npos && text.find("\xEF\xBD\xB0") == std::string::npos) return;
   std::string out;
   out.reserve(text.size() + 6);
   for (size_t i = 0; i < text.size();) {
-    if (text.compare(i, 3, kTwoEm) == 0) {
-      out += kBar;
-      out += kBar;
-      i += 3;
-    } else if (text.compare(i, 3, kThreeEm) == 0) {
-      out += kBar;
-      out += kBar;
-      out += kBar;
-      i += 3;
-    } else {
-      out.push_back(text[i++]);
+    bool replaced = false;
+    for (const auto& sub : kSubstitutions) {
+      if (text.compare(i, 3, sub.from) == 0) {
+        out += sub.to;
+        i += 3;
+        replaced = true;
+        break;
+      }
     }
+    if (!replaced) out.push_back(text[i++]);
   }
   text.swap(out);
 }
