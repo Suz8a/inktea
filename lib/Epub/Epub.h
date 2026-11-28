@@ -124,6 +124,7 @@ class Epub {
   };
 
   bool findContentOpfFile(std::string* contentOpfFile, ZipFile* sharedZip = nullptr) const;
+  mutable int8_t pageProgressionRtl_ = -1;  // -1 unknown, probed lazily from the OPF
   bool parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, bool writeSpineEntries = true,
                        bool collectCssFiles = true, bool metadataOnly = false, std::string* seriesIndex = nullptr,
                        SyncMetadata* syncMetadata = nullptr, ZipFile* sharedZip = nullptr);
@@ -173,6 +174,9 @@ class Epub {
   const std::string& getTitle() const;
   const std::string& getAuthor() const;
   const std::string& getLanguage() const;
+  // True when the OPF spine declares page-progression-direction="rtl" (Japanese novels).
+  // Read from the OPF on first use and remembered for this open book.
+  bool pageProgressionRtl() const;
   // True when parsed EPUB metadata identifies a cover image. Requires load().
   bool hasCoverImage() const;
   std::string getCoverBmpPath(bool cropped = false, ImageToneProfile toneProfile = ImageToneProfile::Legacy) const;

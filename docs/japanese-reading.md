@@ -1,0 +1,138 @@
+---
+title: Japanese Reading and Tap Lookup
+nav_order: 6
+---
+
+# Japanese reading and tap lookup
+
+This build of CrossInk adds two features from [Matcha Reader](https://github.com/eszter007/matcha-reader):
+
+- **Vertical Japanese text (tategaki)** with **furigana** beside the kanji.
+- **Tap a word to look it up.** In Japanese books this uses Matcha's Yomitan-converted dictionaries
+  (JMdict / Jitendex, names, grammar, kanji). In English, Spanish and other books it uses CrossInk's
+  StarDict dictionaries.
+
+It targets the **Xteink X4 Pro** (`pio run -e x4-pro`), whose 8 MB PSRAM holds a whole vertical
+chapter in memory.
+
+## 1. Put a Japanese font on the card
+
+The built-in fonts have no Japanese characters. Install one Japanese font and pick it as the reading
+font for your Japanese books (**Settings > Reader > Font Options > Font Family**, or the font picker
+inside the book):
+
+- A `.cpfont` CJK family from [Inky](https://inky.crossink.dev/#downloads), copied to `/.fonts/`, or
+- a static `.ttf`/`.otf` in its own folder such as `/fonts/Noto Serif JP/`. Each file must be
+  **2 MiB or smaller**. Full Japanese fonts are larger, so make a subset on a computer first, for
+  example with [fontTools](https://github.com/fonttools/fonttools):
+
+  ```bash
+  pip install fonttools
+  pyftsubset NotoSerifJP-Regular.otf --output-file="NotoSerifJP-Regular-subset.otf" \
+    --unicodes="U+0020-007E,U+00A0-00FF,U+2000-206F,U+3000-30FF,U+31F0-31FF,U+FF00-FFEF,U+4E00-9FFF" \
+    --layout-features='vert,vrt2,ruby' --no-hinting
+  ```
+
+  If the result is still above 2 MiB, drop rare kanji (keep the Jōyō set) or use a `.cpfont`.
+
+Chapter titles in the status bar and menus use CrossInk's interface font, which has no Japanese
+either (they show as `�`). To fix that, copy a full Japanese font (up to 32 MiB, for example
+Noto Sans JP Regular) to `/.crossink/languages/fonts/Noto Sans JP/` and select it in
+**Settings > System > Device > UI Fallback Font**.
+
+## 2. Install the dictionaries
+
+### Japanese (Yomitan / Matcha format)
+
+Copy the files to `/dictionaries/jp/` on the card:
+
+```
+dictionaries/
+  jp/
+    vocab.idx    vocab.dat    vocab.spx    vocab.title     # vocabulary (required)
+    names.idx    names.dat    names.spx    names.title     # names (optional)
+    grammar.idx  grammar.dat  grammar.spx  grammar.title   # grammar (optional)
+    kanji.idx    kanji.dat    kanji.spx    kanji.title     # one entry per kanji (optional)
+```
+
+Ready-made files: `japanese-dictionaries.zip` from the
+[Matcha dictionaries release](https://github.com/eszter007/matcha-reader-assets/releases/tag/dictionaries-2.0)
+(unzip so the card holds `dictionaries/jp/`). To convert any Yomitan dictionary yourself
+(Jitendex, JMnedict, KANJIDIC...), use the converter shipped in this repository:
+
+```bash
+python3 tools/dict_convert/convert_jmdict.py --input jitendex-yomitan.zip --output-dir /Volumes/SD/dictionaries/jp/
+python3 tools/dict_convert/convert_jmdict.py --input jmnedict-yomitan.zip --name names --output-dir /Volumes/SD/dictionaries/jp/
+python3 tools/dict_convert/convert_jmdict.py --input kanjidic-yomitan.zip --name kanji --output-dir /Volumes/SD/dictionaries/jp/
+```
+
+or the [Matcha Reader Tools](https://eszter007.github.io/matcha-reader-tools/) page in a browser.
+
+### English, Spanish and other languages (StarDict)
+
+Use CrossInk's normal StarDict setup: one folder per dictionary under `/dictionaries/`
+(`/dictionaries/english-wiktionary/`, `/dictionaries/es-en/`, ...), each with `.ifo`, `.idx` and
+`.dict`/`.dict.dz`. A StarDict dictionary is only used once it is selected: choose the global one in
+**Settings > Reader > Dictionary**, and a different one
+per book from the reader menu (**Book Dictionary**), for example Spanish for Spanish books. See
+[Dictionary](dictionary.md). The `jp` folder is ignored by the StarDict list.
+
+Keep all dictionaries in `/dictionaries/` (not `/.dictionaries/`), so both lookups find them.
+
+## 3. Reading vertical Japanese
+
+**Settings > Reader > Vertical Japanese**:
+
+| Option | Effect |
+| --- | --- |
+| **Auto (RTL books)** (default) | A Japanese book whose spine is right-to-left (`page-progression-direction="rtl"`, the usual setting for novels) opens in vertical columns. Other Japanese books stay horizontal. |
+| **Always** | Every Japanese book (language tag `ja`) opens vertically. |
+| **Never** | Japanese books read horizontally, as in plain CrossInk. |
+
+- Columns run top to bottom, right to left. Next page: swipe right, tap the left part of the
+  screen, or the usual next-page buttons. The tap zones and swipes are mirrored, as for other
+  right-to-left books.
+- **Furigana** (on/off) and **Furigana Size** (40-70 % of the text) are in **Settings > Reader**.
+  The book's own `<ruby>` readings are shown; the reader does not invent readings.
+- Kinsoku rules, rotated punctuation, small kana placement and sideways Latin runs come from
+  Matcha's layout engine. Images and CSS block styling are not drawn in vertical mode.
+- The **Line Spacing** setting widens or narrows the column gap. Font size, margins and font
+  changes re-lay out the chapter and keep your relative position.
+- A chapter is laid out when you open it (a few seconds for a long chapter, with the usual
+  "Indexing" notice). Horizontal Japanese books also show furigana; that is CrossInk's own ruby
+  support.
+
+## 4. Tap a word to look it up
+
+**Settings > Controls > Tap Word to Look Up** (on by default).
+
+- **Tap once on a word.** In a Japanese book the panel shows the longest dictionary word starting at
+  the tapped character, with conjugations undone (読んで → 読む, 食べませんでした → 食べる), the
+  reading, the meanings, the book's own furigana for that word when it has one, and a page for each
+  kanji when a kanji dictionary is installed. The panel opens in the half of the screen away from
+  the word.
+- In English, Spanish and other books, a tap opens CrossInk's StarDict definition for the tapped
+  word (with its alternate-form search, history and clipping tools).
+- **In the panel:** tap the right or left half (or swipe, or use the page buttons) to page through
+  a long entry; tap outside the panel, or press Back or Confirm, to close it.
+- A tap between words, on the margins or status bar, and every swipe, still works as before
+  (page turns, status bar toggle). If the book has no dictionary installed, taps only turn pages.
+- Long-press works too, as in CrossInk.
+
+## Limits of this fusion build
+
+- Vertical mode keeps one chapter's pages in PSRAM while the chapter is open; it is meant for the
+  X4 Pro and other PSRAM boards, not the X3/X4.
+- Jumping to a percentage or a bookmark inside the *same* chapter in vertical mode reopens the
+  chapter at the page you were on; chapter changes (table of contents, next/previous chapter)
+  work normally.
+- Images inside vertical chapters are skipped.
+- Vertical page numbers differ from horizontal ones; switching modes maps your place by
+  proportion within the chapter.
+
+## Credits
+
+Vertical layout engine (`lib/Epub/Epub/Vertical*`, `Kinsoku`, `Ruby*`, `blocks/VerticalTextBlock`),
+the Japanese dictionary engine (`lib/Dict`, `lib/Memory/ResidentFiles`, `lib/hal/HalMemory`) and
+`tools/dict_convert` are from [Matcha Reader](https://github.com/eszter007/matcha-reader) by
+eszter007 and contributors, MIT licensed, like CrossInk and CrossPoint.

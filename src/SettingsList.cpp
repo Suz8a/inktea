@@ -138,6 +138,14 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
       "imageRendering", StrId::STR_CAT_READER));
   add(SettingInfo::Toggle(StrId::STR_DISABLE_TOUCHSCREEN, &CrossPointSettings::disableReaderTouchscreen,
                           "disableReaderTouchscreen", StrId::STR_CAT_READER));
+  add(SettingInfo::Enum(StrId::STR_VERTICAL_JAPANESE, &CrossPointSettings::verticalJapanese,
+                        {StrId::STR_VERTICAL_AUTO_RTL, StrId::STR_ALWAYS, StrId::STR_NEVER}, "verticalJapanese",
+                        StrId::STR_CAT_READER));
+  add(SettingInfo::Toggle(StrId::STR_FURIGANA, &CrossPointSettings::showFurigana, "showFurigana",
+                          StrId::STR_CAT_READER));
+  add(SettingInfo::Enum(StrId::STR_FURIGANA_SIZE, &CrossPointSettings::furiganaSize,
+                        {StrId::STR_PERCENT_40, StrId::STR_PERCENT_50, StrId::STR_PERCENT_60, StrId::STR_PERCENT_70},
+                        "furiganaSize", StrId::STR_CAT_READER));
   add(SettingInfo::Toggle(StrId::STR_EXTRA_SPACING, &CrossPointSettings::extraParagraphSpacing, "extraParagraphSpacing",
                           StrId::STR_CAT_READER));
   add(SettingInfo::Toggle(StrId::STR_FORCE_PARAGRAPH_INDENTS, &CrossPointSettings::forceParagraphIndents,
@@ -285,6 +293,8 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
                          StrId::STR_DISABLED},
                         "previousPageGesture", StrId::STR_CAT_CONTROLS));
   add(SettingInfo::Toggle(StrId::STR_TAP_HIDE_STATUS_BAR, &CrossPointSettings::tapToHideStatusBar, "tapToHideStatusBar",
+                          StrId::STR_CAT_CONTROLS));
+  add(SettingInfo::Toggle(StrId::STR_TAP_WORD_LOOKUP, &CrossPointSettings::tapWordLookup, "tapWordLookup",
                           StrId::STR_CAT_CONTROLS));
 
   add(SettingInfo::Enum(StrId::STR_MENU_NAVIGATION, &CrossPointSettings::menuNavigation,

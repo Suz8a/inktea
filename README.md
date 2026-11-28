@@ -10,6 +10,10 @@
 - EEGO Reader A4
 - BOOX Picco
 
+> **Fusion build:** this branch adds Matcha Reader's vertical Japanese text with furigana and
+> one-tap dictionary lookup (Japanese Yomitan dictionaries, StarDict for English, Spanish and
+> other languages) for the Xteink X4 Pro. See [Japanese reading and tap lookup](docs/japanese-reading.md).
+
 ## What's different in this fork
 
 My goal with this fork was to maintain the core Crosspoint firmware while integrating my preferred typography and some lightweight reading statistics. I’ve focused on keeping the underlying system stable while layering in a few "nice-to-have" features and UI refinements along the way.

@@ -566,7 +566,7 @@ static AlignedMemRect screenRectToAlignedMemRect(const GfxRenderer::Orientation 
   return out;
 }
 
-enum class TextRotation { None, Rotated90CW };
+enum class TextRotation { None, Rotated90CW, Rotated90CCW };
 
 struct SyntheticSolidGlyphMetrics {
   uint16_t advanceX;
@@ -966,6 +966,13 @@ static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode 
     if (!renderer.glyphIntersectsStrip(ob, ib - (width - 1), ob + height - 1, ib)) {
       return;
     }
+  } else if constexpr (rotation == TextRotation::Rotated90CCW) {
+    // Baseline at screenX == cursorX; ascent toward larger x.
+    const int ob = cursorX + top;
+    const int ib = cursorY + left;
+    if (!renderer.glyphIntersectsStrip(ob - (height - 1), ib, ob, ib + (width - 1))) {
+      return;
+    }
   } else {
     const int gx0 = cursorX + left;
     const int gy0 = cursorY - top;
@@ -983,6 +990,9 @@ static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode 
   glyphBitmap::Frame frame;
   if constexpr (rotation == TextRotation::Rotated90CW) {
     frame = {cursorX + fontData->ascender - top, cursorY - left, 0, -1, 1, 0};
+  } else if constexpr (rotation == TextRotation::Rotated90CCW) {
+    // Glyph x runs down the screen, glyph y to the left.
+    frame = {cursorX + top, cursorY + left, 0, 1, -1, 0};
   } else {
     frame = {cursorX + left, cursorY - top, 1, 0, 0, 1};
   }
@@ -4154,4 +4164,293 @@ bool GfxRenderer::displayGrayscaleBaseAsync(HalDisplay::RefreshMode fallback) co
 
 void GfxRenderer::copyGrayscalePlanes(const uint8_t* lsb, const uint8_t* msb) const {
   display.copyGrayscaleBuffers(lsb, msb);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vertical (tategaki) text support. The layout engine (lib/Epub/Epub/Vertical*) is ported from
+// Matcha Reader; these are the drawing primitives it needs, written on CrossInk's glyph paths.
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+int scaleMetric(const int v, const uint16_t scale) { return v >= 0 ? v * scale / 256 : -((-v) * scale / 256); }
+int scaleExtent(const int v, const uint16_t scale) { return (v * scale + 255) / 256; }
+uint16_t effectiveGlyphScale(const EpdFontFamily::Style style, const uint16_t scale) {
+  return (style & (EpdFontFamily::SUP | EpdFontFamily::SUB)) ? static_cast<uint16_t>(scale / 2) : scale;
+}
+
+// Symmetric about the column axis: drawn ink-centred instead of flushed to one edge.
+bool isSymmetricBracket(const uint32_t cp) {
+  switch (cp) {
+    case 0x0028:
+    case 0x0029:
+    case 0xFF08:
+    case 0xFF09:
+    case 0x3008:
+    case 0x3009:
+    case 0x300A:
+    case 0x300B:
+    case 0xFF5B:
+    case 0xFF5D:
+      return true;
+    default:
+      return false;
+  }
+}
+}  // namespace
+
+int GfxRenderer::drawGlyphTransformed(const EpdFontFamily& font, const uint32_t cp, const EpdFontFamily::Style style,
+                                      const int cursorX, const int cursorY, const bool rotatedCcw,
+                                      const uint16_t requestedScale, const bool black) const {
+  const auto glyphStyle = static_cast<EpdFontFamily::Style>(style & EpdFontFamily::BOLD_ITALIC);
+  const uint16_t scale = effectiveGlyphScale(style, requestedScale);
+  if (scale == 0) return 0;
+  EpdGlyph decoded;
+  const auto data = font.getGlyphData(decoded, cp, glyphStyle);
+  const EpdGlyph* glyph = data.glyph;
+  if (!glyph || !data.fontData) return 0;
+  const int advance = fp4::toPixel(static_cast<int32_t>(glyph->advanceX) * scale / 256);
+  if (scale == 256) {
+    if (rotatedCcw) {
+      renderCharImpl<TextRotation::Rotated90CCW>(*this, renderMode, font, cp, cursorX, cursorY, black, glyphStyle);
+    } else {
+      renderCharImpl<TextRotation::None>(*this, renderMode, font, cp, cursorX, cursorY, black, glyphStyle);
+    }
+    return advance;
+  }
+  if (glyph->width == 0 || glyph->height == 0) return advance;
+  const uint8_t* bitmap = getGlyphBitmap(data);
+  if (!bitmap) return advance;
+
+  const int srcW = glyph->width;
+  const int srcH = glyph->height;
+  const bool is2Bit = data.fontData->is2Bit;
+  const int dstW = std::max(1, scaleExtent(srcW, scale));
+  const int dstH = std::max(1, scaleExtent(srcH, scale));
+  const int left = scaleMetric(glyph->left, scale);
+  const int top = scaleMetric(glyph->top, scale);
+  // Upright: screen = (cursorX + left + dx, cursorY - top + dy).
+  // CCW:     screen = (cursorX + top - dy, cursorY + left + dx).
+  const int originX = rotatedCcw ? cursorX + top : cursorX + left;
+  const int originY = rotatedCcw ? cursorY + left : cursorY - top;
+
+  // Box sampling: each destination pixel takes the darkest source pixel it covers, so thin
+  // strokes survive the reduction ruby needs.
+  for (int dy = 0; dy < dstH; ++dy) {
+    const int sy0 = dy * 256 / scale;
+    const int sy1 = std::min(srcH, std::max(sy0 + 1, (dy + 1) * 256 / scale));
+    for (int dx = 0; dx < dstW; ++dx) {
+      const int sx0 = dx * 256 / scale;
+      const int sx1 = std::min(srcW, std::max(sx0 + 1, (dx + 1) * 256 / scale));
+      uint8_t raw = 0;
+      for (int sy = sy0; sy < sy1 && raw < 3; ++sy) {
+        for (int sx = sx0; sx < sx1; ++sx) {
+          const int pos = sy * srcW + sx;
+          const uint8_t v = is2Bit ? (bitmap[pos >> 2] >> ((3 - (pos & 3)) * 2)) & 0x3
+                                   : (((bitmap[pos >> 3] >> (7 - (pos & 7))) & 1) ? 3 : 0);
+          if (v > raw) raw = v;
+        }
+      }
+      if (!raw) continue;
+      const int px = rotatedCcw ? originX - dy : originX + dx;
+      const int py = rotatedCcw ? originY + dx : originY + dy;
+      draw2BitFontPixel(*this, renderMode, px, py, raw, black);
+    }
+  }
+  return advance;
+}
+
+int GfxRenderer::getTextWidthScaled(const int fontId, const char* text, const uint16_t scale,
+                                    const EpdFontFamily::Style style, const BidiUtils::BidiBaseDir baseDir,
+                                    const int8_t letterSpacing) const {
+  const int width = getTextWidth(fontId, text, style, baseDir, letterSpacing);
+  return scaleExtent(width, scale);
+}
+
+void GfxRenderer::drawTextScaled(const int fontId, const int x, const int y, const char* text, const uint16_t scale,
+                                 const bool black, const EpdFontFamily::Style style,
+                                 const BidiUtils::BidiBaseDir baseDir, const int8_t letterSpacing) const {
+  if (text == nullptr || *text == '\0') return;
+  if (scale == 256) {
+    drawText(fontId, x, y, text, black, style, baseDir, letterSpacing);
+    return;
+  }
+  if (fontCacheManager_ && fontCacheManager_->isScanning()) {
+    fontCacheManager_->recordText(text, fontId, style);
+    return;
+  }
+#if CROSSINK_SCALABLE_FONTS
+  ScalableFontAccess access;
+#endif
+  const auto fontIt = fontMap.find(fontId);
+  if (fontIt == fontMap.end()) {
+    LOG_ERR("GFX", "Font %d not found", fontId);
+    return;
+  }
+  const auto& font = fontIt->second;
+  const int baseline = y + scaleMetric(getFontAscenderSize(fontId), scale);
+  int penX = x;
+  uint32_t cp;
+  while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text)))) {
+    if (utf8IsCombiningMark(cp)) continue;
+    penX += drawGlyphTransformed(font, cp, style, penX, baseline, false, scale, black);
+  }
+}
+
+int GfxRenderer::getRenderAdvanceX(const int fontId, const char* text, const EpdFontFamily::Style style) const {
+  return getTextAdvanceX(fontId, text, style);
+}
+
+bool GfxRenderer::getGlyphMetrics(const int fontId, const uint32_t cp, const EpdFontFamily::Style style, int* left,
+                                  int* width, int* top, int* height) const {
+#if CROSSINK_SCALABLE_FONTS
+  ScalableFontAccess access;
+#endif
+  const auto fontIt = fontMap.find(fontId);
+  if (fontIt == fontMap.end()) return false;
+  const auto glyphStyle = static_cast<EpdFontFamily::Style>(style & EpdFontFamily::BOLD_ITALIC);
+  EpdGlyph decoded;
+  const EpdGlyph* glyph = fontIt->second.getGlyph(decoded, cp, glyphStyle);
+  if (!glyph) return false;
+  const uint16_t scale = effectiveGlyphScale(style, 256);
+  if (left) *left = scaleMetric(glyph->left, scale);
+  if (width) *width = scaleExtent(glyph->width, scale);
+  if (top) *top = scaleMetric(glyph->top, scale);
+  if (height) *height = scaleExtent(glyph->height, scale);
+  return true;
+}
+
+int GfxRenderer::textBaselineOffset(const int fontId, const char* /*text*/, const EpdFontFamily::Style /*style*/) const {
+  return getFontAscenderSize(fontId);
+}
+
+void GfxRenderer::drawTextRotated90CCW(const int fontId, const int x, const int y, const char* text, const bool black,
+                                       const EpdFontFamily::Style style) const {
+  drawTextRotated90CCWScaled(fontId, x, y, text, 256, black, style);
+}
+
+void GfxRenderer::drawTextRotated90CCWScaled(const int fontId, const int x, const int y, const char* text,
+                                             const uint16_t scale, const bool black,
+                                             const EpdFontFamily::Style style) const {
+  if (text == nullptr || *text == '\0') return;
+  if (fontCacheManager_ && fontCacheManager_->isScanning()) {
+    fontCacheManager_->recordText(text, fontId, style);
+    return;
+  }
+#if CROSSINK_SCALABLE_FONTS
+  ScalableFontAccess access;
+#endif
+  const auto fontIt = fontMap.find(fontId);
+  if (fontIt == fontMap.end()) {
+    LOG_ERR("GFX", "Font %d not found", fontId);
+    return;
+  }
+  const auto& font = fontIt->second;
+  const auto glyphStyle = static_cast<EpdFontFamily::Style>(style & EpdFontFamily::BOLD_ITALIC);
+  int penY = y;
+  uint32_t cp;
+  uint32_t prevCp = 0;
+  while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text)))) {
+    if (utf8IsCombiningMark(cp)) continue;
+    cp = font.applyLigatures(cp, text, glyphStyle);
+    if (prevCp != 0) penY += scaleMetric(fp4::toPixel(font.getKerning(prevCp, cp, glyphStyle)), scale);
+    penY += drawGlyphTransformed(font, cp, style, x, penY, true, scale, black);
+    prevCp = cp;
+  }
+}
+
+void GfxRenderer::drawCharVerticalCornerTopRight(const int fontId, const int cellLeftX, const int cellTopY,
+                                                 const int cellSize, const uint32_t cp, const bool black,
+                                                 const EpdFontFamily::Style style) const {
+#if CROSSINK_SCALABLE_FONTS
+  ScalableFontAccess access;
+#endif
+  const auto fontIt = fontMap.find(fontId);
+  if (fontIt == fontMap.end()) {
+    LOG_ERR("GFX", "Font %d not found", fontId);
+    return;
+  }
+  const auto& font = fontIt->second;
+  const auto glyphStyle = static_cast<EpdFontFamily::Style>(style & EpdFontFamily::BOLD_ITALIC);
+  EpdGlyph decoded;
+  const EpdGlyph* glyph = font.getGlyph(decoded, cp, glyphStyle);
+  if (!glyph) return;
+  const int padX = std::max(1, cellSize / 4);
+  const int cursorX = cellLeftX + cellSize - padX - glyph->width - glyph->left;
+  int topPos = cellTopY + cellSize / 2 - glyph->height / 2;
+  topPos = std::clamp(topPos, cellTopY + 1, cellTopY + std::max(1, cellSize - glyph->height - 1));
+  const int cursorY = topPos + glyph->top;
+  renderCharImpl<TextRotation::None>(*this, renderMode, font, cp, cursorX, cursorY, black, glyphStyle);
+}
+
+void GfxRenderer::drawCharVerticalRotatedInCell(const int fontId, const int cellLeftX, const int cellTopY,
+                                                const int cellSize, const uint32_t cp, const int shiftType,
+                                                const bool black, const EpdFontFamily::Style style, int* inkTopOut,
+                                                int* inkHeightOut, const uint16_t scale) const {
+  // Ellipses are drawn as a centred dot stack: rotated proportional glyphs space badly.
+  if (cp == 0x2026 || cp == 0x2025) {
+    const int dotCount = (cp == 0x2026) ? 3 : 2;
+    const int pitch = std::max(2, cellSize / 3);
+    const int dotSize = std::max(1, pitch / 2);
+    const int gap = pitch - dotSize;
+    const int totalH = dotCount * dotSize + (dotCount - 1) * gap;
+    const int startY = cellTopY + (cellSize - totalH) / 2;
+    if (inkTopOut) {
+      *inkTopOut = startY;
+      if (inkHeightOut) *inkHeightOut = totalH;
+      return;
+    }
+    const int startX = cellLeftX + (cellSize - dotSize) / 2;
+    for (int i = 0; i < dotCount; i++) fillRect(startX, startY + i * (dotSize + gap), dotSize, dotSize, black);
+    return;
+  }
+
+#if CROSSINK_SCALABLE_FONTS
+  ScalableFontAccess access;
+#endif
+  const auto fontIt = fontMap.find(fontId);
+  if (fontIt == fontMap.end()) {
+    LOG_ERR("GFX", "Font %d not found", fontId);
+    return;
+  }
+  const auto& font = fontIt->second;
+  const auto glyphStyle = static_cast<EpdFontFamily::Style>(style & EpdFontFamily::BOLD_ITALIC);
+  EpdGlyph decoded;
+  const EpdGlyph* glyph = font.getGlyph(decoded, cp, glyphStyle);
+  if (!glyph) return;
+
+  const uint16_t s = effectiveGlyphScale(style, scale);
+  // After CCW rotation the glyph height is the x extent and its width the y extent.
+  const int rotatedW = scaleExtent(glyph->height, s);
+  const int rotatedH = scaleExtent(glyph->width, s);
+  int drawX = cellLeftX + (cellSize - rotatedW) / 2;
+  int drawY = cellTopY + (cellSize - rotatedH) / 2;
+  if (shiftType == 2) {  // closing bracket: first half of its em, left across the column
+    drawY = cellTopY + (cellSize / 2 - rotatedH) / 2;
+    if (!isSymmetricBracket(cp)) drawX = cellLeftX;
+  } else if (shiftType == 3) {  // opening bracket: second half of its em, right across the column
+    drawY = cellTopY + cellSize / 2 + (cellSize / 2 - rotatedH) / 2;
+    if (!isSymmetricBracket(cp)) drawX = cellLeftX + cellSize - rotatedW;
+  }
+  const int minX = cellLeftX;
+  const int maxX = std::max(minX, cellLeftX + cellSize - rotatedW);
+  drawX = std::clamp(drawX, minX, maxX);
+  drawY = std::clamp(drawY, cellTopY, cellTopY + cellSize * 2);
+  if (inkTopOut) {
+    *inkTopOut = drawY;
+    if (inkHeightOut) *inkHeightOut = rotatedH;
+    return;
+  }
+  // CCW mapping: screenX in [cursorX + top - (h-1), cursorX + top], screenY from cursorY + left.
+  const int cursorX = (drawX + rotatedW - 1) - scaleMetric(glyph->top, s);
+  const int cursorY = drawY - scaleMetric(glyph->left, s);
+  drawGlyphTransformed(font, cp, glyphStyle, cursorX, cursorY, true, s, black);
+}
+
+bool GfxRenderer::verticalPunctInkBox(const int fontId, const uint32_t cp, const EpdFontFamily::Style style,
+                                      const int cellTopY, const int cellSize, const int shiftType, int* inkTop,
+                                      int* inkHeight, const uint16_t scale) const {
+  if (!inkTop || !inkHeight) return false;
+  *inkTop = INT32_MIN;
+  drawCharVerticalRotatedInCell(fontId, 0, cellTopY, cellSize, cp, shiftType, true, style, inkTop, inkHeight, scale);
+  return *inkTop != INT32_MIN;
 }

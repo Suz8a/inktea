@@ -1376,6 +1376,32 @@ const std::string& Epub::getAuthor() const {
   return bookMetadataCache->coreMetadata.author;
 }
 
+bool Epub::pageProgressionRtl() const {
+  if (pageProgressionRtl_ >= 0) return pageProgressionRtl_ == 1;
+  pageProgressionRtl_ = 0;
+  std::string opfPath;
+  if (!findContentOpfFile(&opfPath)) return false;
+  size_t size = 0;
+  // The OPF is read once per open book; it is small and freed immediately.
+  uint8_t* bytes = readItemContentsToBytes(opfPath, &size, true);
+  if (!bytes) {
+    LOG_ERR("EBP", "Could not read OPF for page progression");
+    return false;
+  }
+  const char* text = reinterpret_cast<const char*>(bytes);
+  const char* attr = strstr(text, "page-progression-direction");
+  if (attr) {
+    const char* value = strchr(attr, '=');
+    if (value) {
+      ++value;
+      while (*value == ' ' || *value == '"' || *value == '\'') ++value;
+      if (strncmp(value, "rtl", 3) == 0) pageProgressionRtl_ = 1;
+    }
+  }
+  free(bytes);
+  return pageProgressionRtl_ == 1;
+}
+
 const std::string& Epub::getLanguage() const {
   static std::string blank;
   if (!bookMetadataCache || !bookMetadataCache->isLoaded()) {

@@ -550,6 +550,57 @@ class GfxRenderer {
   std::vector<std::string> wrappedText(int fontId, const char* text, int maxWidth, int maxLines,
                                        EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
 
+  // --- Vertical (tategaki) text support, ported from Matcha Reader -------------------------
+  // CrossInk faces are drawn at their own size, so the face scale is always the identity. Kept
+  // as a type so the vertical layout engine can stay close to its upstream form.
+  struct FaceScale {
+    uint16_t own = 256;
+    uint16_t fallback = 256;
+    bool identity() const { return own == 256 && fallback == 256; }
+  };
+  FaceScale faceScaleFor(int /*fontId*/) const { return {}; }
+  // Vector faces are rasterized at their selected size; ruby is drawn through the SUP path.
+  bool isVectorFont(int /*fontId*/) const { return false; }
+  // Ruby (furigana) size relative to its base, 8.8 fixed point; 128 is half.
+  void setRubyScale(const uint16_t scale) { rubyScale_ = scale; }
+  uint16_t rubyScale() const { return rubyScale_; }
+  int getTextWidthScaled(int fontId, const char* text, uint16_t scale,
+                         EpdFontFamily::Style style = EpdFontFamily::REGULAR,
+                         BidiUtils::BidiBaseDir baseDir = BidiUtils::BidiBaseDir::AUTO, int8_t letterSpacing = 0) const;
+  // drawText at a scale (8.8). The baseline lands at y + ascender * scale / 256.
+  void drawTextScaled(int fontId, int x, int y, const char* text, uint16_t scale, bool black = true,
+                      EpdFontFamily::Style style = EpdFontFamily::REGULAR,
+                      BidiUtils::BidiBaseDir baseDir = BidiUtils::BidiBaseDir::AUTO, int8_t letterSpacing = 0) const;
+  int getRenderAdvanceX(int fontId, const char* text, EpdFontFamily::Style style) const;
+  bool getGlyphMetrics(int fontId, uint32_t cp, EpdFontFamily::Style style, int* left, int* width, int* top,
+                       int* height) const;
+  // The y offset from drawText()'s y to the baseline it draws `text` on.
+  int textBaselineOffset(int fontId, const char* text, EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
+  // Rotated 90 degrees counter-clockwise: the baseline runs down the screen at x, starting at y.
+  void drawTextRotated90CCW(int fontId, int x, int y, const char* text, bool black = true,
+                            EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
+  void drawTextRotated90CCWScaled(int fontId, int x, int y, const char* text, uint16_t scale, bool black = true,
+                                  EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
+  // Small kana placed toward the top-right corner of a vertical cell.
+  void drawCharVerticalCornerTopRight(int fontId, int cellLeftX, int cellTopY, int cellSize, uint32_t cp,
+                                      bool black = true, EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
+  // Where drawCharVerticalRotatedInCell() would put the glyph's ink, without drawing.
+  bool verticalPunctInkBox(int fontId, uint32_t cp, EpdFontFamily::Style style, int cellTopY, int cellSize,
+                           int shiftType, int* inkTop, int* inkHeight, uint16_t scale = 256) const;
+  // One codepoint rotated 90 degrees CCW inside a vertical cell. shiftType comes from
+  // Kinsoku::verticalShiftType(): 0 none, 2 closing bracket, 3 opening bracket, 4 dash.
+  void drawCharVerticalRotatedInCell(int fontId, int cellLeftX, int cellTopY, int cellSize, uint32_t cp, int shiftType,
+                                     bool black = true, EpdFontFamily::Style style = EpdFontFamily::REGULAR,
+                                     int* inkTopOut = nullptr, int* inkHeightOut = nullptr, uint16_t scale = 256) const;
+
+ private:
+  uint16_t rubyScale_ = 128;
+  // Draws one glyph scaled by scale/256 (SUP/SUB halve it again), upright or rotated CCW, with
+  // the cursor convention of the unscaled draw paths. Returns the scaled advance in pixels.
+  int drawGlyphTransformed(const EpdFontFamily& font, uint32_t cp, EpdFontFamily::Style style, int cursorX,
+                           int cursorY, bool rotatedCcw, uint16_t scale, bool black) const;
+
+ public:
   // Helper for drawing rotated text (90 degrees clockwise, for side buttons)
   void drawTextRotated90CW(int fontId, int x, int y, const char* text, bool black = true,
                            EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;

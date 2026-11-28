@@ -42,6 +42,10 @@
 #include <type_traits>
 #include <utility>
 
+#include <DictIndex.h>
+#include <Epub/RubySize.h>
+#include <Epub/blocks/VerticalTextBlock.h>
+
 #include "../settings/DictionarySelectActivity.h"
 #include "../settings/KOReaderSettingsActivity.h"
 #include "BookFontSystem.h"
@@ -52,6 +56,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "DictionaryWordSelectActivity.h"
+#include "JapaneseLookupActivity.h"
 #include "EpubGrayscale.h"
 #include "EpubReaderBookmarkListActivity.h"
 #include "EpubReaderChapterSelectionActivity.h"
@@ -2776,6 +2781,11 @@ void EpubReaderActivity::onEnter() {
 
 void EpubReaderActivity::onExit() {
   nextChapterBuild.reset();
+  if (verticalChapter && epub) {
+    saveProgress(currentSpineIndex, verticalChapter->currentPage, verticalChapter->pageCount());
+  }
+  verticalChapter.reset();
+  DictIndex::releaseCaches();
   sdFontSystem.setContentSizeScales({512, 192});
   sdFontSystem.setSettingsPersistenceCallback(nullptr, nullptr);
   // Drop the scalable-family catalog retained during reading. The active font
@@ -3639,14 +3649,19 @@ void EpubReaderActivity::loop() {
   }
 #endif
 
-  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput,
-                                                      epub && ReaderUtils::isRtlBookLanguage(epub->getLanguage()));
+  // Vertical Japanese pages run right to left, so swipes and tap zones mirror as in RTL books.
+  const auto touch = ReaderUtils::detectTouchPageTurn(
+      renderer, mappedInput, epub && (ReaderUtils::isRtlBookLanguage(epub->getLanguage()) || verticalChapter));
 #if CROSSINK_APP_CAP_TOUCH
   if (SETTINGS.tapToHideStatusBar && touch.tapped &&
       (ReaderUtils::isBottomStatusBarTap(renderer, touch.y, bottomStatusBarTapHeight.load(std::memory_order_relaxed)) ||
        ReaderUtils::isTopStatusBarTap(renderer, touch.y, topStatusBarTapHeight.load(std::memory_order_relaxed)))) {
     statusBarVisible = !statusBarVisible;
     requestUpdate();
+    return;
+  }
+  if (touch.tapped && SETTINGS.tapWordLookup && !endOfBookMenuActive.load(std::memory_order_relaxed) &&
+      handleTapWordLookup(touch.x, touch.y)) {
     return;
   }
 #endif
@@ -4083,6 +4098,11 @@ void EpubReaderActivity::loop() {
 
   if (handleEndOfBookPageTurn(nextTriggered)) return;
 
+  if (verticalChapter && useVerticalText()) {
+    turnVerticalPage(!prevTriggered);
+    return;
+  }
+
   const bool fromTouch = touch.prev || touch.next;
 
   const char* pageTurnSource = fromTouch ? "touch" : (fromTilt ? "tilt" : (fromSideBtn ? "side" : "front"));
@@ -4311,6 +4331,11 @@ bool EpubReaderActivity::handleTouchDictionaryLookup() {
   }
 
   touchDictionaryLookupHandled = true;
+  if ((verticalChapter || isJapaneseBook()) && handleTapWordLookup(touchX, touchY)) {
+    mappedInput.suppressCurrentTouchContact();
+    return true;
+  }
+  if (verticalChapter) return true;  // horizontal word selection does not apply to vertical pages
   openWordSelect(/*framebufferContainsPage=*/true, touchX, touchY, /*autoLookupInitialWord=*/true);
   return true;
 }
@@ -7013,6 +7038,17 @@ void EpubReaderActivity::render(RenderLock&& lock) {
   const uint16_t viewportHeight = layout.viewportHeight;
   buildViewportWidth = viewportWidth;
   buildViewportHeight = viewportHeight;
+
+  if (useVerticalText()) {
+    renderVerticalPage(layout.marginLeft, layout.marginTop, layout.marginRight, viewportWidth, viewportHeight);
+    showPendingSyncSaveError();
+    return;
+  }
+  if (verticalChapter) {
+    // Vertical text was switched off: continue horizontally at the same chapter.
+    nextPageNumber = 0;
+    verticalChapter.reset();
+  }
 
   if (!section) {
     if (!activeFootnotePreview && pendingFootnotePreviewAnchor.empty())
@@ -9749,4 +9785,405 @@ std::optional<StrId> EpubReaderActivity::checkpointBeforeRestart() {
   // The restart skips loop() and onExit(), so queue the book for sync now.
   flushPendingSyncMark();
   return error;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Japanese vertical text and tap-to-look-up (fusion with Matcha Reader).
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+bool languageIsJapanese(const std::string& language) {
+  if (language.size() < 2) return false;
+  const char a = static_cast<char>(tolower(static_cast<unsigned char>(language[0])));
+  const char b = static_cast<char>(tolower(static_cast<unsigned char>(language[1])));
+  return a == 'j' && (b == 'a' || b == 'p');  // ja, ja-JP, jpn
+}
+
+uint8_t verticalSpacingLevel() {
+  if (SETTINGS.lineHeightPercent < 110) return 0;
+  return SETTINGS.lineHeightPercent < 140 ? 1 : 2;
+}
+
+// Characters handed to the Japanese lookup: enough for the longest conjugation it undoes.
+constexpr int kLookupScanChars = WordLookup::MAX_CONJUGATION_CHARS + 4;
+
+}  // namespace
+
+bool EpubReaderActivity::isJapaneseBook() const { return epub && languageIsJapanese(epub->getLanguage()); }
+
+bool EpubReaderActivity::useVerticalText() const {
+  if (!isJapaneseBook() || activeFootnotePreview) return false;
+  // A vertical chapter is held in memory while it is open: PSRAM boards only.
+#ifndef SIMULATOR
+  if (!psramHeapAvailable()) return false;
+#endif
+  switch (SETTINGS.verticalJapanese) {
+    case CrossPointSettings::VERTICAL_ALWAYS:
+      return true;
+    case CrossPointSettings::VERTICAL_NEVER:
+      return false;
+    default:
+      return epub->pageProgressionRtl();
+  }
+}
+
+void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marginTop, const int marginRight,
+                                           const uint16_t viewportWidth, const uint16_t viewportHeight) {
+  const int fontId = SETTINGS.getReaderFontId();
+  const VerticalLayoutKey key{fontId,
+                              viewportWidth,
+                              viewportHeight,
+                              ruby::scaleForSize(SETTINGS.furiganaSize),
+                              static_cast<uint8_t>(SETTINGS.showFurigana ? 1 : 0),
+                              verticalSpacingLevel()};
+
+  // A horizontal section left from before the switch is not used while reading vertically.
+  if (section) {
+    nextPageNumber = section->currentPage;
+    section.reset();
+  }
+
+  const bool arrivedBackward = verticalGoToLastPage;
+  const bool needsBuild =
+      !verticalChapter || verticalChapter->spineIndex() != currentSpineIndex || !(verticalKey == key);
+  if (needsBuild) {
+    int targetPage = std::max(0, nextPageNumber);
+    float relayoutFraction = -1.0f;
+    if (verticalChapter && verticalChapter->spineIndex() == currentSpineIndex && verticalChapter->pageCount() > 0) {
+      // Same chapter, new layout (font size, margins, furigana): keep the relative position.
+      relayoutFraction =
+          static_cast<float>(verticalChapter->currentPage) / static_cast<float>(verticalChapter->pageCount());
+    }
+    if (!verticalChapter) verticalChapter = makeUniqueNoThrow<VerticalChapter>();
+    if (!verticalChapter) {
+      LOG_ERR("ERS", "OOM: VerticalChapter");
+      GUI.drawPopup(renderer, tr(STR_MEMORY_ERROR));
+      return;
+    }
+    openingFeedback.showIndexing(renderer);
+    VerticalChapter::Options options;
+    options.fontId = fontId;
+    options.viewportWidth = viewportWidth;
+    options.viewportHeight = viewportHeight;
+    options.furiganaShown = SETTINGS.showFurigana != 0;
+    options.rubyScale = key.rubyScale;
+    options.lineSpacing = key.spacing;
+    options.rightMarginPx = static_cast<uint16_t>(std::max(0, marginRight));
+    if (!verticalChapter->build(epub, currentSpineIndex, renderer, options)) {
+      openingFeedback.finish();
+      renderer.clearScreen(ReaderUtils::readerBackgroundColor());
+      GUI.drawPopup(renderer, tr(STR_INDEX_FAILED));
+      verticalChapter.reset();
+      return;
+    }
+    verticalKey = key;
+    const int pages = verticalChapter->pageCount();
+    if (verticalGoToLastPage) {
+      targetPage = pages - 1;
+    } else if (relayoutFraction >= 0.0f) {
+      targetPage = static_cast<int>(relayoutFraction * static_cast<float>(pages));
+    } else if (cachedSpineIndex == currentSpineIndex && cachedChapterTotalPageCount > 0 &&
+               cachedChapterTotalPageCount != pages) {
+      // The saved page came from another layout of this chapter: map it proportionally.
+      targetPage = static_cast<int>(static_cast<float>(targetPage) * static_cast<float>(pages) /
+                                    static_cast<float>(cachedChapterTotalPageCount));
+    }
+    verticalGoToLastPage = false;
+    pendingPageJump.reset();
+    verticalChapter->currentPage = std::clamp(targetPage, 0, std::max(0, pages - 1));
+    pagesUntilFullRefresh = 1;
+  }
+
+  // An empty chapter (a cover-only spine item without text) moves on in the reading direction.
+  if (verticalChapter->pageCount() == 0) {
+    LOG_INF("ERS", "Vertical chapter %d has no text; skipping", currentSpineIndex);
+    if (arrivedBackward && currentSpineIndex > 0) {
+      currentSpineIndex--;
+      verticalGoToLastPage = true;
+    } else {
+      currentSpineIndex++;
+    }
+    nextPageNumber = 0;
+    verticalChapter.reset();
+    requestUpdate();
+    return;
+  }
+
+  const VerticalPage* page = verticalChapter->page(verticalChapter->currentPage);
+  if (!page) return;
+  verticalOriginX = marginLeft;
+  verticalOriginY = marginTop;
+  renderer.setRubyScale(key.rubyScale);
+  {
+    // SD-card fonts keep one page's glyph set resident: load this page's before drawing it.
+    std::string pageText;
+    pageText.reserve(page->glyphs.size() * 3);
+    for (const VerticalGlyph& g : page->glyphs) {
+      if (VerticalParsedText::isImageMarker(g.codepoint)) continue;
+      if (g.renderKind == VerticalGlyph::RotatedRun || g.renderKind == VerticalGlyph::UprightRun) {
+        pageText += page->glyphTextStr(g);
+      } else {
+        utf8AppendCodepoint(g.codepoint, pageText);
+        if (g.textId != VerticalGlyph::NO_TEXT) pageText += page->glyphTextStr(g);
+      }
+    }
+    renderer.ensureSdCardFontReady(fontId, pageText.c_str(), 0x03);
+  }
+  renderer.clearScreen(ReaderUtils::readerBackgroundColor());
+  VerticalTextBlock block(*page);
+  block.render(renderer, fontId, fontId, marginLeft, marginTop, ReaderUtils::readerForegroundBlack());
+  renderVerticalStatusBar();
+  openingFeedback.finish();
+  ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
+  pageBufferStale.store(false, std::memory_order_relaxed);
+  lastRenderCompleteMs = millis();
+
+  // Progress is written when the page changes, not on every redraw.
+  if (lastVerticalSavedSpine != currentSpineIndex || lastVerticalSavedPage != verticalChapter->currentPage) {
+    if (saveProgress(currentSpineIndex, verticalChapter->currentPage, verticalChapter->pageCount())) {
+      lastVerticalSavedSpine = currentSpineIndex;
+      lastVerticalSavedPage = verticalChapter->currentPage;
+    }
+  }
+}
+
+void EpubReaderActivity::renderVerticalStatusBar() const {
+  if (!statusBarVisible || !verticalChapter) return;
+  const int pages = std::max(1, verticalChapter->pageCount());
+  const float chapterFraction = static_cast<float>(verticalChapter->currentPage) / static_cast<float>(pages);
+  ReaderStatusBarContent content;
+  const auto topBar = SETTINGS.readerStatusBar(ReaderStatusBarPosition::Top);
+  const auto bottomBar = SETTINGS.readerStatusBar(ReaderStatusBarPosition::Bottom);
+  const auto uses = [&](const ReaderStatusBarItem item) { return topBar.contains(item) || bottomBar.contains(item); };
+  if (uses(ReaderStatusBarItem::Battery)) content.batteryPercentage = powerManager.getBatteryPercentage();
+  content.bookProgress = epub ? epub->calculateProgress(currentSpineIndex, chapterFraction) * 100.0f : 0.0f;
+  content.chapterProgress = chapterFraction * 100.0f;
+  content.chapterPage = verticalChapter->currentPage + 1;
+  content.chapterPageCount = pages;
+  std::string chapterTitle;
+  if (uses(ReaderStatusBarItem::TitleChapter)) {
+    chapterTitle = tr(STR_UNNAMED);
+    const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+    if (tocIndex != -1) chapterTitle = epub->getTocItem(tocIndex).title;
+  }
+  content.bookTitle = uses(ReaderStatusBarItem::TitleBook) ? epub->getTitle().c_str() : nullptr;
+  content.chapterTitle = chapterTitle.c_str();
+  content.showProgress = true;
+  content.darkMode = ReaderUtils::readerDarkModeEnabled();
+  GUI.drawReaderStatusBar(renderer, ReaderStatusBarPosition::Top, content);
+  GUI.drawReaderStatusBar(renderer, ReaderStatusBarPosition::Bottom, content);
+}
+
+void EpubReaderActivity::turnVerticalPage(const bool forward) {
+  if (!verticalChapter) {
+    requestUpdate();
+    return;
+  }
+  RenderLock lock(*this);
+  if (forward) {
+    if (verticalChapter->currentPage + 1 < verticalChapter->pageCount()) {
+      verticalChapter->currentPage++;
+    } else {
+      currentSpineIndex++;
+      nextPageNumber = 0;
+      verticalGoToLastPage = false;
+    }
+  } else {
+    if (verticalChapter->currentPage > 0) {
+      verticalChapter->currentPage--;
+    } else if (currentSpineIndex > 0) {
+      currentSpineIndex--;
+      nextPageNumber = 0;
+      verticalGoToLastPage = true;
+    }
+  }
+  lastPageTurnTime = millis();
+  requestUpdate();
+}
+
+bool EpubReaderActivity::handleTapWordLookup(const int x, const int y) {
+  if (!epub || activeFootnotePreview) return false;
+  // Without a dictionary for this book, a tap on a word stays a page turn.
+  const bool japanese = isJapaneseBook();
+  if (japanese ? !DictIndex::isAvailable() : !Dictionary::exists(epub->getCachePath().c_str())) return false;
+  if (verticalChapter && useVerticalText()) return lookupVerticalAt(x, y);
+  return lookupHorizontalAt(x, y);
+}
+
+void EpubReaderActivity::openJapaneseLookup(std::string scanText, const uint32_t precedingCp, const int tapY,
+                                            std::string bookReading) {
+  auto lookup = makeUniqueNoThrow<JapaneseLookupActivity>(renderer, mappedInput, std::move(scanText), precedingCp,
+                                                          SETTINGS.getReaderFontId(), tapY, std::move(bookReading));
+  if (!lookup) {
+    LOG_ERR("JPL", "OOM allocating JapaneseLookupActivity");
+    return;
+  }
+  pauseReadingPaceTimer("japanese_lookup");
+  startActivityForResult(std::move(lookup), [this](const ActivityResult&) {
+    resumeReadingPaceTimer("japanese_lookup_return");
+    DictIndex::releaseCaches();
+    requestUpdate();
+  });
+}
+
+bool EpubReaderActivity::lookupVerticalAt(const int x, const int y) {
+  std::string scan;
+  std::string reading;
+  uint32_t preceding = 0;
+  {
+    RenderLock lock(*this);
+    const VerticalPage* page = verticalChapter ? verticalChapter->page(verticalChapter->currentPage) : nullptr;
+    if (!page || page->glyphs.empty()) return false;
+    const int cellPx = std::max(1, verticalCellPx(renderer, SETTINGS.getReaderFontId()));
+    const int px = x - verticalOriginX;
+    const int py = y - verticalOriginY;
+
+    // The glyph whose cell holds the tap; a near miss within half a cell still counts.
+    int hit = -1;
+    int bestDistance = INT32_MAX;
+    for (size_t i = 0; i < page->glyphs.size(); ++i) {
+      const VerticalGlyph& g = page->glyphs[i];
+      if (VerticalParsedText::isImageMarker(g.codepoint)) continue;
+      const int cx = g.x + cellPx / 2;
+      const int cy = g.y + cellPx / 2;
+      const int distance = std::abs(px - cx) + std::abs(py - cy);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        hit = static_cast<int>(i);
+      }
+    }
+    if (hit < 0 || bestDistance > cellPx) return false;
+
+    const VerticalGlyph& tapped = page->glyphs[static_cast<size_t>(hit)];
+    if (hit > 0 && page->glyphs[static_cast<size_t>(hit - 1)].paragraphIndex == tapped.paragraphIndex) {
+      preceding = page->glyphs[static_cast<size_t>(hit - 1)].codepoint;
+    }
+    // Furigana the book gives the tapped base (a group ruby spans the following marked glyphs).
+    if (tapped.renderKind != VerticalGlyph::RotatedRun && tapped.renderKind != VerticalGlyph::UprightRun &&
+        tapped.textId != VerticalGlyph::NO_TEXT) {
+      reading = page->glyphTextStr(tapped);
+      for (size_t i = static_cast<size_t>(hit) + 1; i < page->glyphs.size(); ++i) {
+        const VerticalGlyph& g = page->glyphs[i];
+        if ((g.style & kVerticalRubyContinue) == 0 || g.textId == VerticalGlyph::NO_TEXT) break;
+        reading += page->glyphTextStr(g);
+      }
+    }
+
+    // The page text from the tapped character on, running into the next page when the word may
+    // continue there.
+    const auto appendFrom = [&](const VerticalPage& source, size_t start, uint32_t paragraph, int& count) {
+      for (size_t i = start; i < source.glyphs.size() && count < kLookupScanChars; ++i) {
+        const VerticalGlyph& g = source.glyphs[i];
+        if (g.paragraphIndex != paragraph) return false;
+        if (VerticalParsedText::isImageMarker(g.codepoint)) return false;
+        if (g.renderKind == VerticalGlyph::RotatedRun || g.renderKind == VerticalGlyph::UprightRun) {
+          scan += source.glyphTextStr(g);
+        } else {
+          utf8AppendCodepoint(g.codepoint, scan);
+        }
+        ++count;
+      }
+      return count < kLookupScanChars;
+    };
+    int count = 0;
+    const bool reachedEnd = appendFrom(*page, static_cast<size_t>(hit), tapped.paragraphIndex, count);
+    if (reachedEnd && verticalChapter->currentPage + 1 < verticalChapter->pageCount()) {
+      const VerticalPage* next = verticalChapter->page(verticalChapter->currentPage + 1);
+      if (next && !next->glyphs.empty() && next->glyphs.front().paragraphIndex == tapped.paragraphIndex) {
+        appendFrom(*next, 0, tapped.paragraphIndex, count);
+      }
+    }
+  }
+  if (!JapaneseLookupActivity::startsWithJapanese(scan)) return false;
+  openJapaneseLookup(std::move(scan), preceding, y, std::move(reading));
+  return true;
+}
+
+bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
+  std::unique_ptr<Page> page;
+  ReaderViewportLayout layout{};
+  {
+    RenderLock lock(*this);
+    if (!section) return false;
+    page = section->loadPageFromSectionFile();
+    layout = computeReaderViewportLayout(renderer, automaticPageTurnActive);
+  }
+  if (!page) return false;
+
+  struct HitContext {
+    const GfxRenderer& renderer;
+    int x;
+    int y;
+    int marginLeft;
+    int marginTop;
+    const TextBlock* block = nullptr;
+    int wordIndex = -1;
+    bool collecting = false;
+    bool done = false;
+    std::string scan;
+    std::string word;
+    int chars = 0;
+  } hit{renderer, x, y, layout.marginLeft, layout.marginTop};
+
+  struct Visitor {
+    static bool visit(const PageTextLine& line, void* raw) {
+      auto& context = *static_cast<HitContext*>(raw);
+      const TextBlock* block = line.block;
+      if (!block || context.done) return !context.done;
+      const auto appendLine = [&](uint16_t from) {
+        for (uint16_t i = from; i < block->wordCount() && context.chars < kLookupScanChars; ++i) {
+          const char* text = block->visibleWordText(i);
+          context.scan += text;
+          const auto* p = reinterpret_cast<const unsigned char*>(text);
+          while (utf8NextCodepoint(&p)) ++context.chars;
+        }
+        if (context.chars >= kLookupScanChars) context.done = true;
+      };
+      if (context.collecting) {
+        appendLine(0);
+        return !context.done;
+      }
+      // The row band: the line's glyphs sit below its furigana, one font line high.
+      const int fontId = SETTINGS.getReaderFontId();
+      const int lineFontId = block->resolvedFontId(context.renderer, fontId);
+      const int rubyShift = block->getRubyShift(block->maxAscender(context.renderer, lineFontId));
+      const int top = line.yPos + context.marginTop;
+      const int height = rubyShift + std::max(line.lineHeight, context.renderer.getLineHeight(lineFontId));
+      if (context.y < top || context.y >= top + height) return true;
+      for (uint16_t i = 0; i < block->wordCount(); ++i) {
+        const PageWordGeometry geometry = pageWordGeometry(context.renderer, lineFontId, line, *block, i);
+        const int left = line.xPos + geometry.xOffset + context.marginLeft;
+        if (context.x >= left && context.x < left + geometry.width) {
+          context.block = block;
+          context.wordIndex = i;
+          context.word = block->visibleWordText(i);
+          context.collecting = true;
+          appendLine(i);
+          return !context.done;
+        }
+      }
+      return true;
+    }
+  };
+  page->forEachTextLine(&Visitor::visit, &hit);
+  if (hit.wordIndex < 0 || hit.word.empty()) return false;
+
+  if (isJapaneseBook() && JapaneseLookupActivity::startsWithJapanese(hit.scan)) {
+    uint32_t preceding = 0;
+    if (hit.wordIndex > 0 && hit.block) {
+      const char* prev = hit.block->visibleWordText(static_cast<uint16_t>(hit.wordIndex - 1));
+      const auto* p = reinterpret_cast<const unsigned char*>(prev);
+      while (uint32_t cp = utf8NextCodepoint(&p)) preceding = cp;
+    }
+    page.reset();
+    openJapaneseLookup(std::move(hit.scan), preceding, y, "");
+    return true;
+  }
+
+  // Other languages: CrossInk's StarDict lookup of the tapped word.
+  if (!utf8ContainsLookupCharacter(hit.word.c_str()) || !Dictionary::exists(epub->getCachePath().c_str())) return false;
+  page.reset();
+  openWordSelect(/*framebufferContainsPage=*/true, x, y, /*autoLookupInitialWord=*/true);
+  return true;
 }

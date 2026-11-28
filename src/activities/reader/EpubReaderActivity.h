@@ -2,6 +2,7 @@
 #include <Epub.h>
 #include <Epub/FootnoteEntry.h>
 #include <Epub/Section.h>
+#include <Epub/VerticalChapter.h>
 #include <I18nKeys.h>
 #include <Memory.h>
 
@@ -588,6 +589,35 @@ class EpubReaderActivity final : public Activity {
   bool executeLongPowerButtonAction();
   void handleClippingJump(const ClippingJumpResult& clipping);
   bool handleTouchDictionaryLookup();
+  // --- Japanese vertical text and tap lookup (ported from Matcha Reader) ---
+  // The open chapter laid out in vertical columns; null while the book reads horizontally.
+  std::unique_ptr<VerticalChapter> verticalChapter;
+  struct VerticalLayoutKey {
+    int fontId = 0;
+    uint16_t width = 0;
+    uint16_t height = 0;
+    uint16_t rubyScale = 0;
+    uint8_t furigana = 0;
+    uint8_t spacing = 0;
+    bool operator==(const VerticalLayoutKey&) const = default;
+  };
+  VerticalLayoutKey verticalKey{};
+  bool verticalGoToLastPage = false;
+  int verticalOriginX = 0;  // page origin of the drawn vertical page, for tap hit tests
+  int verticalOriginY = 0;
+  int lastVerticalSavedPage = -1;
+  int lastVerticalSavedSpine = -1;
+  bool isJapaneseBook() const;
+  bool useVerticalText() const;
+  void renderVerticalPage(int marginLeft, int marginTop, int marginRight, uint16_t viewportWidth,
+                          uint16_t viewportHeight);
+  void renderVerticalStatusBar() const;
+  void turnVerticalPage(bool forward);
+  // A single tap on a word: true when it opened a lookup (the tap is then not a page turn).
+  bool handleTapWordLookup(int x, int y);
+  bool lookupVerticalAt(int x, int y);
+  bool lookupHorizontalAt(int x, int y);
+  void openJapaneseLookup(std::string scanText, uint32_t precedingCp, int tapY, std::string bookReading);
   void openWordSelect(bool framebufferContainsPage, int initialTouchX = -1, int initialTouchY = -1,
                       bool autoLookupInitialWord = false);
   std::unique_ptr<Page> reloadDictionaryLookupPage(int pageOffset = 0);

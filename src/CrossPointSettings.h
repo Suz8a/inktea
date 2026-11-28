@@ -527,6 +527,16 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t previousPageGesture = TAP_AND_SWIPE;
   uint8_t customBootscreenEnabled = 1;
   uint8_t tapToHideStatusBar = 1;
+  // A single tap on a word opens its dictionary entry (Japanese: Yomitan-converted files in
+  // /dictionaries/jp; other languages: CrossInk's StarDict dictionaries). Taps between words,
+  // and swipes, still turn pages.
+  uint8_t tapWordLookup = 1;
+  // Vertical (tategaki) layout for Japanese books.
+  enum VERTICAL_JAPANESE : uint8_t { VERTICAL_AUTO = 0, VERTICAL_ALWAYS = 1, VERTICAL_NEVER = 2 };
+  uint8_t verticalJapanese = VERTICAL_AUTO;
+  // Furigana in vertical text, and their size (index into ruby::SIZE_SCALES: 40/50/60/70 %).
+  uint8_t showFurigana = 1;
+  uint8_t furiganaSize = 1;
   // Disables all touchscreen input while a reader is active. Reader menus temporarily override this.
   uint8_t disableReaderTouchscreen = 0;
   enum WordHoldAction : uint8_t { WORD_HOLD_LOOKUP, WORD_HOLD_CLIP, WORD_HOLD_ASK };
