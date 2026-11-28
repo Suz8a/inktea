@@ -690,7 +690,7 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
   if (!hasTouch) {
     v.erase(std::remove_if(v.begin(), v.end(),
                            [](const SettingInfo& s) {
-                             return s.nameId == StrId::STR_WORD_HOLD_ACTION ||
+                             return s.nameId == StrId::STR_WORD_HOLD_ACTION || s.nameId == StrId::STR_TAP_WORD_LOOKUP ||
                                     s.nameId == StrId::STR_DISABLE_TOUCHSCREEN || s.nameId == StrId::STR_NEXT_PAGE ||
                                     s.nameId == StrId::STR_PREV_PAGE || s.nameId == StrId::STR_TAP_HIDE_STATUS_BAR ||
                                     s.nameId == StrId::STR_PINCH_FONT_RESIZE ||
@@ -844,6 +844,9 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
   addSettingByName(readerSettings, allSettings, StrId::STR_EMBEDDED_STYLE);
   addSettingByName(readerSettings, allSettings, StrId::STR_IMAGES);
   addSettingByName(readerSettings, allSettings, StrId::STR_DICTIONARY);
+  addSettingByName(readerSettings, allSettings, StrId::STR_VERTICAL_JAPANESE);
+  addSettingByName(readerSettings, allSettings, StrId::STR_FURIGANA);
+  addSettingByName(readerSettings, allSettings, StrId::STR_FURIGANA_SIZE);
   addSettingByName(readerSettings, allSettings, StrId::STR_INDEXING_METHOD);
   return readerSettings;
 }
@@ -968,6 +971,7 @@ inline std::vector<SettingInfo> buildControlsTapsGesturesSettingsList(const std:
   addSettingByName(settings, allSettings, StrId::STR_NEXT_PAGE);
   addSettingByName(settings, allSettings, StrId::STR_PREV_PAGE);
   addSettingByName(settings, allSettings, StrId::STR_WORD_HOLD_ACTION);
+  addSettingByName(settings, allSettings, StrId::STR_TAP_WORD_LOOKUP);
   if (hasPinch) addSettingByName(settings, allSettings, StrId::STR_PINCH_FONT_RESIZE);
   if (hasRotation) addSettingByName(settings, allSettings, StrId::STR_TWO_FINGER_ROTATION);
   addSettingByName(settings, allSettings, StrId::STR_TAP_HIDE_STATUS_BAR);

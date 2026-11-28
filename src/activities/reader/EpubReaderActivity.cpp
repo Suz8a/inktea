@@ -10013,8 +10013,11 @@ bool EpubReaderActivity::handleTapWordLookup(const int x, const int y) {
 
 void EpubReaderActivity::openJapaneseLookup(std::string scanText, const uint32_t precedingCp, const int tapY,
                                             std::string bookReading) {
-  auto lookup = makeUniqueNoThrow<JapaneseLookupActivity>(renderer, mappedInput, std::move(scanText), precedingCp,
-                                                          SETTINGS.getReaderFontId(), tapY, std::move(bookReading));
+  // The Dictionary Font settings in effect for this book (its own choice, else the global one).
+  const BookReaderSettingsData bookSettings = loadBookReaderSettingsFile(epub->getCachePath());
+  auto lookup = makeUniqueNoThrow<JapaneseLookupActivity>(
+      renderer, mappedInput, std::move(scanText), precedingCp, SETTINGS.getReaderFontId(), tapY,
+      std::move(bookReading), 0, bookSettings.dictionarySdFontFamilyName, bookSettings.dictionaryFontPointSize);
   if (!lookup) {
     LOG_ERR("JPL", "OOM allocating JapaneseLookupActivity");
     return;

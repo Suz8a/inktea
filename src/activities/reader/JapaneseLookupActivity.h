@@ -19,8 +19,11 @@ class JapaneseLookupActivity final : public Activity {
   // scanText: the text starting at the tapped character (a few dozen characters).
   // precedingCp: the character before it, 0 if none. bookReading: furigana the book gives the
   // tapped word. tapY decides which half of the screen the panel takes. depth: stacking level.
+  // dictionaryFontFamily / dictionaryFontPointSize: the Dictionary Font settings in effect for the
+  // book ("" and 0 follow the reading font); fontId is the reading font, used when they are unset.
   JapaneseLookupActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string scanText,
-                         uint32_t precedingCp, int fontId, int tapY, std::string bookReading = "", int depth = 0);
+                         uint32_t precedingCp, int fontId, int tapY, std::string bookReading = "", int depth = 0,
+                         std::string dictionaryFontFamily = "", uint8_t dictionaryFontPointSize = 0);
 
   void onEnter() override;
   void onExit() override;
@@ -82,6 +85,9 @@ class JapaneseLookupActivity final : public Activity {
   int tapY_;
   std::string bookReading_;
   int depth_;
+  std::string dictionaryFontFamily_;
+  uint8_t dictionaryFontPointSize_;
+  bool usingDictionaryFont_ = false;
 
   std::vector<Entry> entries_;
   int entryIndex_ = 0;
@@ -95,6 +101,7 @@ class JapaneseLookupActivity final : public Activity {
   bool laidOutPanel_ = false;
   int laidOutEntry_ = -1;
 
+  void activateFont();
   void lookUp();
   void addEntriesFrom(const std::string& definition, const std::string& headword, const std::string& source);
   void layoutPanel();

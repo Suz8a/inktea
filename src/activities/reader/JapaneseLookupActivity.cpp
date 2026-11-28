@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "MappedInputManager.h"
+#include "SdCardFontSystem.h"
 #include "fontIds.h"
 #include "util/DictionaryActivityUtils.h"
 
@@ -234,14 +235,29 @@ JapaneseLookupActivity::Entry parseEntry(const std::string& text, std::string he
 
 JapaneseLookupActivity::JapaneseLookupActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                std::string scanText, const uint32_t precedingCp, const int fontId,
-                                               const int tapY, std::string bookReading, const int depth)
+                                               const int tapY, std::string bookReading, const int depth,
+                                               std::string dictionaryFontFamily, const uint8_t dictionaryFontPointSize)
     : Activity("JapaneseLookup", renderer, mappedInput),
       scanText_(std::move(scanText)),
       precedingCp_(precedingCp),
       fontId_(fontId),
       tapY_(tapY),
       bookReading_(std::move(bookReading)),
-      depth_(depth) {}
+      depth_(depth),
+      dictionaryFontFamily_(std::move(dictionaryFontFamily)),
+      dictionaryFontPointSize_(dictionaryFontPointSize) {}
+
+// The Dictionary Font and Dictionary Font Size settings, as CrossInk's own definition popup applies
+// them: the family at that size, or the reading family at that size, or the reading font as is.
+void JapaneseLookupActivity::activateFont() {
+  if (dictionaryFontFamily_.empty() && dictionaryFontPointSize_ == 0) return;
+  const DictionaryFontActivation activation =
+      sdFontSystem.activateDictionaryFont(renderer, dictionaryFontFamily_.c_str(), dictionaryFontPointSize_);
+  if (activation.fontId != 0) fontId_ = activation.fontId;
+  usingDictionaryFont_ = activation.usingDictionaryFont;
+  LOG_DBG("JPL", "Definition font %s %u pt -> id %d (%s)", dictionaryFontFamily_.c_str(),
+          static_cast<unsigned>(dictionaryFontPointSize_), fontId_, usingDictionaryFont_ ? "dictionary" : "reader");
+}
 
 bool JapaneseLookupActivity::startsWithJapanese(const std::string& text) {
   if (text.empty()) return false;
@@ -256,6 +272,7 @@ void JapaneseLookupActivity::onEnter() {
   screen_ = 0;
   laidOutPanel_ = false;
   laidOutEntry_ = -1;
+  activateFont();
   if (DictIndex::isAvailable()) {
     lookUp();
   } else {
@@ -266,6 +283,9 @@ void JapaneseLookupActivity::onEnter() {
 }
 
 void JapaneseLookupActivity::onExit() {
+  // The reader redraws its page with the reading font; a stacked parent re-activates its own font.
+  if (usingDictionaryFont_) sdFontSystem.restoreReaderFont(renderer);
+  usingDictionaryFont_ = false;
   DictIndex::releaseCaches();
   entries_.clear();
   entries_.shrink_to_fit();
@@ -587,7 +607,8 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
     }
     if (!startsWithJapanese(scan)) return false;
     auto nested = makeUniqueNoThrow<JapaneseLookupActivity>(renderer, mappedInput, std::move(scan), before, fontId_,
-                                                            tapY_, "", depth_ + 1);
+                                                            tapY_, "", depth_ + 1, dictionaryFontFamily_,
+                                                            dictionaryFontPointSize_);
     if (!nested) {
       LOG_ERR("JPL", "OOM allocating nested lookup");
       return false;
@@ -598,6 +619,9 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
         closeAll();
         return;
       }
+      // The stacked panel restored the reading font when it closed.
+      usingDictionaryFont_ = false;
+      activateFont();
       laidOutEntry_ = -1;
       requestUpdate();
     });
