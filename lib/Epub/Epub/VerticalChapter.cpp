@@ -345,8 +345,31 @@ bool VerticalChapter::build(const std::shared_ptr<Epub>& epub, const int spineIn
   pages_.shrink_to_fit();
   spineIndex_ = spineIndex;
   truncated_ = false;
+  metricsUnavailable_ = false;
   currentPage = 0;
   if (!epub || spineIndex < 0 || spineIndex >= epub->getSpineItemsCount()) return false;
+
+  // The em (漢's advance) sets every cell. A font whose metrics are not available yet measures it
+  // as 0, and the layout would then use the line height: cells about 1.45 em, text spread apart.
+  bool measured = false;
+  int emPx = verticalCellPx(renderer, options.fontId, &measured);
+  if (!measured) {
+    vTaskDelay(1);
+    emPx = verticalCellPx(renderer, options.fontId, &measured);
+  }
+#ifdef SIMULATOR
+  // Test hook: CROSSINK_SIM_FAIL_EM=n refuses the first n measurements, as a cold font would.
+  static int simFailures = getenv("CROSSINK_SIM_FAIL_EM") ? atoi(getenv("CROSSINK_SIM_FAIL_EM")) : 0;
+  if (simFailures > 0) {
+    --simFailures;
+    measured = false;
+  }
+#endif
+  if (!measured && !options.allowUnmeasuredFont) {
+    LOG_ERR("VCH", "Font %d cannot measure its em yet; chapter %d not laid out", options.fontId, spineIndex);
+    metricsUnavailable_ = true;
+    return false;
+  }
 
   const auto spine = epub->getSpineItem(spineIndex);
   size_t size = 0;
@@ -364,8 +387,7 @@ bool VerticalChapter::build(const std::shared_ptr<Epub>& epub, const int spineIn
   // Column gap (行間) in quarter ems, as Matcha sets it: ruby is drawn in the gap beside its
   // column, so the gap is wider while furigana are shown.
   renderer.ensureSdCardFontReady(options.fontId, "\xe6\xbc\xa2\xe3\x81\x82", 0x01);  // 漢あ
-  const int emPx =
-      std::max(1, renderer.getTextAdvanceX(options.fontId, "\xe6\xbc\xa2", EpdFontFamily::REGULAR));  // 漢
+  emPx = std::max(1, emPx);
   static constexpr int kGapWithRuby[] = {2, 3, 4};
   static constexpr int kGapPlain[] = {1, 2, 3};
   const int level = std::clamp<int>(options.lineSpacing, 0, 2);

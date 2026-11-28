@@ -593,7 +593,7 @@ class EpubReaderActivity final : public Activity {
   // The open chapter laid out in vertical columns; null while the book reads horizontally.
   std::unique_ptr<VerticalChapter> verticalChapter;
   struct VerticalLayoutKey {
-    int fontId = 0;
+    uint32_t font = 0;  // the reading font's family and size, not its renderer id (see renderVerticalPage)
     uint16_t width = 0;
     uint16_t height = 0;
     uint16_t rubyScale = 0;
@@ -603,6 +603,7 @@ class EpubReaderActivity final : public Activity {
   };
   VerticalLayoutKey verticalKey{};
   bool verticalGoToLastPage = false;
+  uint8_t verticalMetricRetries = 0;
   int verticalOriginX = 0;  // page origin of the drawn vertical page, for tap hit tests
   int verticalOriginY = 0;
   int lastVerticalSavedPage = -1;
@@ -612,6 +613,7 @@ class EpubReaderActivity final : public Activity {
   void renderVerticalPage(int marginLeft, int marginTop, int marginRight, uint16_t viewportWidth,
                           uint16_t viewportHeight);
   void renderVerticalStatusBar() const;
+  void placeVerticalPage(int targetPage, float relayoutFraction);
   void turnVerticalPage(bool forward);
   // A single tap on a word: true when it opened a lookup (the tap is then not a page turn).
   bool handleTapWordLookup(int x, int y);

@@ -9831,7 +9831,16 @@ bool EpubReaderActivity::useVerticalText() const {
 void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marginTop, const int marginRight,
                                            const uint16_t viewportWidth, const uint16_t viewportHeight) {
   const int fontId = SETTINGS.getReaderFontId();
-  const VerticalLayoutKey key{fontId,
+  // The layout depends on which font at which size, not on the renderer id it has today: reloading
+  // the same font (after a lookup used the dictionary font) gives it a new id, and must not lay the
+  // chapter out again.
+  uint32_t fontKey = static_cast<uint32_t>(fontId);
+  if (SETTINGS.sdFontFamilyName[0] != '\0') {
+    fontKey = 2166136261U;
+    for (const char* p = SETTINGS.sdFontFamilyName; *p; ++p) fontKey = (fontKey ^ static_cast<uint8_t>(*p)) * 16777619U;
+    fontKey ^= static_cast<uint32_t>(SETTINGS.readerFontPointSize) << 24;
+  }
+  const VerticalLayoutKey key{fontKey,
                               viewportWidth,
                               viewportHeight,
                               ruby::scaleForSize(SETTINGS.furiganaSize),
@@ -9855,8 +9864,9 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
       relayoutFraction =
           static_cast<float>(verticalChapter->currentPage) / static_cast<float>(verticalChapter->pageCount());
     }
-    if (!verticalChapter) verticalChapter = makeUniqueNoThrow<VerticalChapter>();
-    if (!verticalChapter) {
+    // Built into a new object, so a refused build leaves the pages on screen in place.
+    auto fresh = makeUniqueNoThrow<VerticalChapter>();
+    if (!fresh) {
       LOG_ERR("ERS", "OOM: VerticalChapter");
       GUI.drawPopup(renderer, tr(STR_MEMORY_ERROR));
       return;
@@ -9870,29 +9880,30 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
     options.rubyScale = key.rubyScale;
     options.lineSpacing = key.spacing;
     options.rightMarginPx = static_cast<uint16_t>(std::max(0, marginRight));
-    if (!verticalChapter->build(epub, currentSpineIndex, renderer, options)) {
+    // After a few refusals (the font still cannot measure itself), lay out with what it has.
+    constexpr uint8_t kMaxMetricRetries = 5;
+    options.allowUnmeasuredFont = verticalMetricRetries >= kMaxMetricRetries;
+    const bool built = fresh->build(epub, currentSpineIndex, renderer, options);
+    if (!built && fresh->metricsUnavailable()) {
+      // Try again shortly. Pages already laid out for this chapter stay on screen meanwhile.
+      ++verticalMetricRetries;
+      LOG_INF("ERS", "Vertical layout waits for font metrics (attempt %u)", verticalMetricRetries);
+      openingFeedback.finish();
+      delay(150);
+      requestUpdate();
+      if (!verticalChapter || verticalChapter->spineIndex() != currentSpineIndex) return;
+    } else if (!built) {
       openingFeedback.finish();
       renderer.clearScreen(ReaderUtils::readerBackgroundColor());
       GUI.drawPopup(renderer, tr(STR_INDEX_FAILED));
       verticalChapter.reset();
       return;
+    } else {
+      verticalMetricRetries = 0;
+      verticalChapter = std::move(fresh);
+      verticalKey = key;
+      placeVerticalPage(targetPage, relayoutFraction);
     }
-    verticalKey = key;
-    const int pages = verticalChapter->pageCount();
-    if (verticalGoToLastPage) {
-      targetPage = pages - 1;
-    } else if (relayoutFraction >= 0.0f) {
-      targetPage = static_cast<int>(relayoutFraction * static_cast<float>(pages));
-    } else if (cachedSpineIndex == currentSpineIndex && cachedChapterTotalPageCount > 0 &&
-               cachedChapterTotalPageCount != pages) {
-      // The saved page came from another layout of this chapter: map it proportionally.
-      targetPage = static_cast<int>(static_cast<float>(targetPage) * static_cast<float>(pages) /
-                                    static_cast<float>(cachedChapterTotalPageCount));
-    }
-    verticalGoToLastPage = false;
-    pendingPageJump.reset();
-    verticalChapter->currentPage = std::clamp(targetPage, 0, std::max(0, pages - 1));
-    pagesUntilFullRefresh = 1;
   }
 
   // An empty chapter (a cover-only spine item without text) moves on in the reading direction.
@@ -9946,6 +9957,26 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
       lastVerticalSavedPage = verticalChapter->currentPage;
     }
   }
+}
+
+// Puts a freshly built vertical chapter on the right page: the last one when arriving backwards,
+// the same relative place after a re-layout, or the saved page mapped onto the new page count.
+void EpubReaderActivity::placeVerticalPage(int targetPage, const float relayoutFraction) {
+  const int pages = verticalChapter->pageCount();
+  if (verticalGoToLastPage) {
+    targetPage = pages - 1;
+  } else if (relayoutFraction >= 0.0f) {
+    targetPage = static_cast<int>(relayoutFraction * static_cast<float>(pages));
+  } else if (cachedSpineIndex == currentSpineIndex && cachedChapterTotalPageCount > 0 &&
+             cachedChapterTotalPageCount != pages) {
+    // The saved page came from another layout of this chapter: map it proportionally.
+    targetPage = static_cast<int>(static_cast<float>(targetPage) * static_cast<float>(pages) /
+                                  static_cast<float>(cachedChapterTotalPageCount));
+  }
+  verticalGoToLastPage = false;
+  pendingPageJump.reset();
+  verticalChapter->currentPage = std::clamp(targetPage, 0, std::max(0, pages - 1));
+  pagesUntilFullRefresh = 1;
 }
 
 void EpubReaderActivity::renderVerticalStatusBar() const {

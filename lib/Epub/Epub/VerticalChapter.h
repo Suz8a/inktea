@@ -27,6 +27,9 @@ class VerticalChapter {
     uint16_t rubyScale = 128;   // 8.8, relative to the base text
     uint8_t lineSpacing = 1;    // 0 tight, 1 normal, 2 wide (column gap)
     uint16_t rightMarginPx = 0;  // screen margin right of the text area
+    // Build even when the font cannot measure its em (cells then use the line height, which is
+    // larger). Only for a last attempt: see metricsUnavailable().
+    bool allowUnmeasuredFont = false;
   };
 
   // Parses and lays out spine item `spineIndex`. False when the chapter could not be read; a
@@ -40,6 +43,10 @@ class VerticalChapter {
   int spineIndex() const { return spineIndex_; }
   // True when the layout dropped text on low memory; the pages are usable but incomplete.
   bool truncated() const { return truncated_; }
+  // True when the last build() was refused because the font could not measure its em (a reading
+  // font just reloaded, its metrics not yet available). Laying out then would set every cell at the
+  // line height, too wide; the caller retries instead.
+  bool metricsUnavailable() const { return metricsUnavailable_; }
 
   int currentPage = 0;
 
@@ -47,4 +54,5 @@ class VerticalChapter {
   std::vector<VerticalPage> pages_;
   int spineIndex_ = -1;
   bool truncated_ = false;
+  bool metricsUnavailable_ = false;
 };
