@@ -8538,6 +8538,7 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
   const bool pageHasImages = page->hasImages();
   const auto refreshContent = pageHasImages ? GfxRenderer::RefreshContent::Image
                                             : ReaderUtils::ReaderRefreshScope::text(SETTINGS.twoToneTextAA);
+  renderer.setOnePassTextAa(SETTINGS.onePassTextAa);
   const ReaderUtils::ReaderRefreshScope readerRefresh(renderer, refreshContent, updatePanel);
   const bool foregroundBlack = ReaderUtils::readerForegroundBlack();
   bool needsImageGrayscale = !renderer.isDisplayInverted() && SETTINGS.imageGrayscale && pageHasImages;

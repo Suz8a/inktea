@@ -2845,6 +2845,7 @@ void EpubReaderDrawerActivity::renderPreviewWithAntiAliasing(const int previewFo
 
   const ReaderSettingsDraft previewSettings = draft;
 #if FREEINK_DEVICE_EEGO_A4
+  renderer.setOnePassTextAa(SETTINGS.onePassTextAa);
   const ReaderUtils::ReaderRefreshScope refresh(renderer,
                                                 ReaderUtils::ReaderRefreshScope::text(previewSettings.twoToneTextAA));
 #endif

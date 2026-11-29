@@ -874,6 +874,7 @@ inline std::vector<SettingInfo> buildReaderFontSettingsList(const std::vector<Se
   addSettingByName(settings, allSettings, StrId::STR_WORD_SPACING);
   addSettingByName(settings, allSettings, StrId::STR_CHARACTER_SPACING);
   addSettingByName(settings, allSettings, StrId::STR_TEXT_AA);
+  addSettingByName(settings, allSettings, StrId::STR_ONE_PASS_TEXT_AA);
 #if FREEINK_DEVICE_EEGO_A4
   addSettingByName(settings, allSettings, StrId::STR_TWO_TONE_TEXT_AA);
 #endif

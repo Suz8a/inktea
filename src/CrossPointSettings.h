@@ -517,6 +517,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t extraParagraphSpacing = 1;
   uint8_t forceParagraphIndents = 0;
   uint8_t textAntiAliasing = 1;
+  // Smooth text in a single screen update where the panel offers it. Off by default: it leaves most
+  // already-white pixels undriven, which showed as grain on the X4 Pro.
+  uint8_t onePassTextAa = 0;
   uint8_t twoToneTextAA = 0;
   uint8_t textDarkness = 0;
   uint8_t ruledLines = 0;

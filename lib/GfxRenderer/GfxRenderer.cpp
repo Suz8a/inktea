@@ -3790,9 +3790,10 @@ size_t GfxRenderer::getBufferSize() const { return frameBufferSize; }
 void GfxRenderer::setReaderRefresh(RefreshContent content) const {
 #ifndef SIMULATOR
   const bool image = content == RefreshContent::Image;
-  // Some drivers combine grayscale only in reader mode, collapsing one image shade.
-  // EEGO combines in both modes and uses the tone hint to keep both shades.
-  const bool checkReaderOnlyWaveform = image && !combinesGrayscaleBase();
+  // Some drivers combine grayscale only in reader mode. That is refused for images (it collapses one
+  // image shade) and for text unless one-pass smoothing is on. EEGO combines in both modes and uses the
+  // tone hint to keep both shades.
+  const bool checkReaderOnlyWaveform = (image || !onePassTextAa_) && !combinesGrayscaleBase();
   display.setReaderRefresh(content != RefreshContent::Ui);
   if (checkReaderOnlyWaveform && combinesGrayscaleBase()) display.setReaderRefresh(false);
   display.setOverlayFullTone(image || content == RefreshContent::TwoToneText);

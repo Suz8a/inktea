@@ -137,6 +137,7 @@ class GfxRenderer {
   // Tiled grayscale strip target. When active, drawPixel()/clearScreen()
   // operate on a caller-owned scratch holding one horizontal band of physical
   // rows [_stripY0, _stripY0 + _stripRows) instead of the shared framebuffer.
+  mutable bool onePassTextAa_ = false;
   mutable uint8_t* _stripBuf = nullptr;
 #if defined(BOARD_HAS_PSRAM) || (defined(FREEINK_FB_PSRAM) && FREEINK_FB_PSRAM) || defined(CROSSINK_MEMORY_TEST)
   mutable uint8_t* grayPairMsb_ = nullptr;
@@ -422,6 +423,8 @@ class GfxRenderer {
   bool isDisplayInverted() const { return display.isInverted(); }
   enum class RefreshContent { Ui, Text, TwoToneText, Image };
   void setReaderRefresh(RefreshContent content) const;
+  // Whether reader text may use a panel's single-update anti-aliasing. Set before setReaderRefresh().
+  void setOnePassTextAa(const bool enabled) const { onePassTextAa_ = enabled; }
   bool supportsTextGrayscale() const;
   bool combinesGrayscaleBase() const;
   bool displayRetainedGrayscaleOverlay(int x, int y, int width, int height, bool restore = false) const;
