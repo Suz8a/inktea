@@ -142,7 +142,7 @@ Keep all dictionaries in `/dictionaries/` (not `/.dictionaries/`), so both looku
     the page (`Jitendex 1/3`).
 - **Tabs** along the top of the panel jump between dictionaries (and the kanji pages); **×** closes
   it. The **bookmark button** beside the word adds the entry to Japanese Study Words with the sentence you
-  tapped it in; it turns solid with a check once saved.
+  tapped it in; its plus becomes a check once saved.
 - **In the panel:** swipe left or right on the panel for the next or previous dictionary tab (with one
   tab it steps through entries), swipe up/down (or tap the
   right/left half) to scroll a long entry and move on to the next one, and **tap a Japanese word inside the entry** to look it

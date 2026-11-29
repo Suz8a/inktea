@@ -828,7 +828,8 @@ void JapaneseLookupActivity::drawReading(const std::string& reading, const int p
   }
 }
 
-// A bookmark: an outline with a plus while the word can be saved, solid with a check once it is.
+// An outlined bookmark, with a plus while the word can be saved and a check once it is. No solid fill:
+// large black areas ghost on e-ink.
 void JapaneseLookupActivity::drawSaveButton() {
   renderer.drawRoundedRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, saved_ ? 1 : 2, kButtonRadius,
                            true);
@@ -838,21 +839,18 @@ void JapaneseLookupActivity::drawSaveButton() {
   const int y1 = y0 + kBookmarkH;
   const int midX = x0 + kBookmarkW / 2;
   const int midY = y0 + (kBookmarkH - kBookmarkNotch) / 2;
-  if (saved_) {
-    const int xs[] = {x0, x1, x1, midX, x0};
-    const int ys[] = {y0, y0, y1, y1 - kBookmarkNotch, y1};
-    renderer.fillPolygon(xs, ys, 5, true);
-    renderer.drawLine(midX - 6, midY, midX - 2, midY + 4, 2, false);
-    renderer.drawLine(midX - 2, midY + 4, midX + 5, midY - 4, 2, false);
-    return;
-  }
   renderer.fillRect(x0, y0, kBookmarkW, 2, true);
   renderer.fillRect(x0, y0, 2, kBookmarkH, true);
   renderer.fillRect(x1 - 2, y0, 2, kBookmarkH, true);
   renderer.drawLine(x0, y1 - 1, midX, y1 - kBookmarkNotch - 1, 2, true);
   renderer.drawLine(midX, y1 - kBookmarkNotch - 1, x1 - 1, y1 - 1, 2, true);
-  renderer.fillRect(midX - 5, midY - 1, 10, 2, true);
-  renderer.fillRect(midX - 1, midY - 5, 2, 10, true);
+  if (saved_) {
+    renderer.drawLine(midX - 6, midY, midX - 2, midY + 4, 3, true);
+    renderer.drawLine(midX - 2, midY + 4, midX + 5, midY - 4, 3, true);
+  } else {
+    renderer.fillRect(midX - 5, midY - 1, 10, 2, true);
+    renderer.fillRect(midX - 1, midY - 5, 2, 10, true);
+  }
 }
 
 int JapaneseLookupActivity::drawHeader(const Entry& entry) {
