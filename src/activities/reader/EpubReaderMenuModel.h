@@ -32,6 +32,7 @@ enum class EpubReaderMenuAction : uint8_t {
   VIEW_CLIPPINGS,
   LOOKUP,
   LOOKUP_HISTORY,
+  JP_STUDY_WORDS,
   SET_BOOK_DICTIONARY,
   STATUS_BAR_SETTINGS,
   RESET_BOOK_READER_SETTINGS,
@@ -157,6 +158,7 @@ enum class ReaderDrawerCatalogItem : uint8_t {
   NearbyPositionSync,
   SendNearbyBook,
   BookWordHoldAction,
+  JpStudyWords,
 };
 
 struct ReaderDrawerAvailability {
@@ -169,6 +171,7 @@ struct ReaderDrawerAvailability {
   bool buttonDevice = false;
   bool globalStatsEnabled = true;
   bool bookStatsEnabled = true;
+  bool japaneseBook = false;
 };
 
 struct ReaderDrawerTabCatalog {
@@ -214,6 +217,7 @@ constexpr ReaderDrawerCatalog makeReaderDrawerCatalog(const ReaderDrawerAvailabi
     more.add(ReaderDrawerCatalogItem::Lookup);
     more.add(ReaderDrawerCatalogItem::LookupHistory);
   }
+  if (available.japaneseBook) more.add(ReaderDrawerCatalogItem::JpStudyWords);
   more.add(ReaderDrawerCatalogItem::SelectChapter);
   more.add(ReaderDrawerCatalogItem::GoToPercent);
   if (available.hasStablePageNumbers) more.add(ReaderDrawerCatalogItem::GoToStablePage);

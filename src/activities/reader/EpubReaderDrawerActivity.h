@@ -56,6 +56,7 @@ class EpubReaderDrawerActivity final : public Activity {
 
   using SaveBookWordHoldAction = bool (*)(void* ctx, uint8_t action);
   // Uses the reader settings context supplied to the constructor.
+  void setJapaneseBook(const bool japanese) { japaneseBook = japanese; }
   void setBookWordHoldAction(uint8_t action, SaveBookWordHoldAction save) {
     bookWordHoldAction = action;
     saveBookWordHoldAction = save;
@@ -212,6 +213,7 @@ class EpubReaderDrawerActivity final : public Activity {
   SaveSettingsCallback saveReaderSettingsCallback = nullptr;
   void* saveReaderSettingsContext = nullptr;
   SaveBookWordHoldAction saveBookWordHoldAction = nullptr;
+  bool japaneseBook = false;
   uint8_t bookWordHoldAction = CrossPointSettings::WORD_HOLD_USE_GLOBAL;
   SaveGlobalSettingsCallback saveGlobalSettingsCallback = nullptr;
   void* saveGlobalSettingsContext = nullptr;

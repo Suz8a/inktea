@@ -30,6 +30,7 @@
 #include "HyphenationManagerActivity.h"
 #include "JapaneseDictionariesActivity.h"
 #include "activities/home/FileBrowserActivity.h"
+#include "activities/reader/JapaneseStudyWordsActivity.h"
 #include "util/PluginEvents.h"
 #if CROSSINK_SCALABLE_FONTS
 #include "TtfRenderOptionsActivity.h"
@@ -1693,6 +1694,13 @@ void SettingsActivity::toggleCurrentSetting() {
           startActivityForResult(std::move(dictionaries), [](const ActivityResult&) {});
         } else {
           LOG_ERR("JPDICT", "OOM: Japanese dictionaries settings");
+        }
+        break;
+      case SettingAction::JapaneseStudyWords:
+        if (auto words = makeUniqueNoThrow<JapaneseStudyWordsActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(words), [](const ActivityResult&) {});
+        } else {
+          LOG_ERR("JPSW", "OOM: study words screen");
         }
         break;
       case SettingAction::ManageHyphenation:

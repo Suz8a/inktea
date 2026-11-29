@@ -7,9 +7,16 @@
 
 #include "../Activity.h"
 
+// What the reader knows about the looked-up word, for saving it as a study word.
+struct JapaneseLookupContext {
+  std::string sentence;
+  std::string bookTitle;
+  bool canSave = false;
+};
+
 // Japanese word lookup in a panel over the page, in the manner of Yomitan-style readers (Hoshi):
 // the reading with its pitch accent, the headword, tag chips, numbered senses with examples, and
-// one page per entry and per dictionary (vocabulary, grammar, names, then each kanji). A tap on
+// one page per entry, grouped in a tab per dictionary (then one for the kanji). A tap on
 // Japanese text inside an entry looks that word up in a panel stacked on this one.
 //
 // Dictionaries are Matcha Reader's Yomitan conversions in /dictionaries/jp/. The reader's
@@ -23,7 +30,8 @@ class JapaneseLookupActivity final : public Activity {
   // book ("" and 0 follow the reading font); fontId is the reading font, used when they are unset.
   JapaneseLookupActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string scanText,
                          uint32_t precedingCp, int fontId, int tapY, std::string bookReading = "", int depth = 0,
-                         std::string dictionaryFontFamily = "", uint8_t dictionaryFontPointSize = 0);
+                         std::string dictionaryFontFamily = "", uint8_t dictionaryFontPointSize = 0,
+                         JapaneseLookupContext context = {});
 
   void onEnter() override;
   void onExit() override;
@@ -81,6 +89,23 @@ class JapaneseLookupActivity final : public Activity {
     size_t line = 0;
   };
 
+  // The entries of one dictionary (or all the kanji), shown behind one tab.
+  struct Tab {
+    std::string label;
+    int first = 0;
+    int count = 0;
+  };
+
+  JapaneseLookupContext context_;
+  std::vector<Tab> tabs_;
+  std::vector<PanelRect> tabRects_;  // by tab; empty width when scrolled out of the strip
+  PanelRect closeRect_{};
+  PanelRect saveRect_{};
+  int firstTab_ = 0;
+  std::string matchedText_;  // the looked-up word as written on the page
+  bool saved_ = false;       // the current entry is already a study word
+  std::string notice_;
+
   std::string scanText_;
   uint32_t precedingCp_;
   int fontId_;
@@ -116,5 +141,13 @@ class JapaneseLookupActivity final : public Activity {
   void drawReading(const std::string& reading, int pitch, int x, int y);
   void showEntry(int index, int screen);
   bool lookUpTappedText(int x, int y);
+  void buildTabs();
+  int tabOf(int entry) const;
+  void showTab(int tab);
+  void drawTabs();
+  void drawFooter();
+  std::string chromeText() const;
+  void updateSaved();
+  void saveWord();
   void closeAll();
 };

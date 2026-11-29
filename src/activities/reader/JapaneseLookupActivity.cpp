@@ -10,13 +10,15 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
-#include "MappedInputManager.h"
 #include "FilenameFontSystem.h"
+#include "MappedInputManager.h"
 #include "SdCardFontSystem.h"
 #include "fontIds.h"
 #include "util/DictionaryActivityUtils.h"
 #include "util/JapaneseDictionaryConfig.h"
+#include "util/JapaneseStudyWords.h"
 
 namespace {
 
@@ -30,6 +32,12 @@ constexpr uint16_t kReadingScale = 160;
 constexpr uint16_t kSmallScale = 205;
 constexpr uint16_t kChipScale = 175;
 constexpr int kPitchRoom = 4;
+constexpr int kTabH = 40;
+constexpr int kMinTabW = 72;
+constexpr int kTabArrowW = 22;
+constexpr int kFooterH = 40;
+constexpr int kSaveW = 132;
+constexpr unsigned long kSaveHoldMs = 700;
 constexpr char kEntrySep[] = "\n\n---\n";
 constexpr char kOpenLenticular[] = "\xE3\x80\x90";   // 【
 constexpr char kCloseLenticular[] = "\xE3\x80\x91";  // 】
@@ -318,8 +326,10 @@ JapaneseLookupActivity::Entry parseEntry(const std::string& text, std::string he
 JapaneseLookupActivity::JapaneseLookupActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                std::string scanText, const uint32_t precedingCp, const int fontId,
                                                const int tapY, std::string bookReading, const int depth,
-                                               std::string dictionaryFontFamily, const uint8_t dictionaryFontPointSize)
+                                               std::string dictionaryFontFamily, const uint8_t dictionaryFontPointSize,
+                                               JapaneseLookupContext context)
     : Activity("JapaneseLookup", renderer, mappedInput),
+      context_(std::move(context)),
       scanText_(std::move(scanText)),
       precedingCp_(precedingCp),
       fontId_(fontId),
@@ -361,6 +371,7 @@ void JapaneseLookupActivity::onEnter() {
   activateFont();
   if (DictIndex::isAvailable()) {
     lookUp();
+    updateSaved();
   } else {
     LOG_INF("JPL", "No Japanese dictionary at %s", DictIndex::vocabIdxPath());
   }
@@ -466,6 +477,13 @@ void JapaneseLookupActivity::lookUp() {
                  entries_.end());
   std::stable_sort(entries_.begin(), entries_.end(),
                    [&](const Entry& a, const Entry& b) { return config.rank(a.source) < config.rank(b.source); });
+  // Keep each dictionary's entries together (unlisted dictionaries share a rank), one tab each.
+  for (size_t i = 1; i < entries_.size(); ++i) {
+    size_t after = i;
+    while (after > 0 && entries_[after - 1].source != entries_[i].source) --after;
+    if (after > 0 && after < i) std::rotate(entries_.begin() + after, entries_.begin() + i, entries_.begin() + i + 1);
+  }
+  matchedText_ = surface;
   if (!entries_.empty()) {
     if (surface != headword) entries_.front().surface = surface;
     // The book's own furigana, when the dictionary reads the word differently.
@@ -473,7 +491,182 @@ void JapaneseLookupActivity::lookUp() {
       entries_.front().bookReading = bookReading_;
     }
   }
+  buildTabs();
   LOG_DBG("JPL", "%s: %u entries", headword.c_str(), static_cast<unsigned>(entries_.size()));
+}
+
+void JapaneseLookupActivity::buildTabs() {
+  tabs_.clear();
+  for (int i = 0; i < static_cast<int>(entries_.size()); ++i) {
+    const Entry& entry = entries_[static_cast<size_t>(i)];
+    if (tabs_.empty() || entries_[static_cast<size_t>(tabs_.back().first)].source != entry.source) {
+      tabs_.push_back({entry.source, i, 0});
+    }
+    ++tabs_.back().count;
+  }
+  firstTab_ = 0;
+}
+
+int JapaneseLookupActivity::tabOf(const int entry) const {
+  for (int t = static_cast<int>(tabs_.size()) - 1; t > 0; --t) {
+    if (entry >= tabs_[static_cast<size_t>(t)].first) return t;
+  }
+  return 0;
+}
+
+void JapaneseLookupActivity::showTab(const int tab) {
+  if (tab < 0 || tab >= static_cast<int>(tabs_.size())) return;
+  showEntry(tabs_[static_cast<size_t>(tab)].first, 0);
+}
+
+void JapaneseLookupActivity::updateSaved() {
+  saved_ = false;
+  if (!context_.canSave || entries_.empty()) return;
+  const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
+  saved_ = JapaneseStudyWords::contains(entry.headword, entry.reading);
+}
+
+void JapaneseLookupActivity::saveWord() {
+  if (!context_.canSave || entries_.empty()) return;
+  const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
+  JapaneseStudyWord word;
+  const time_t now = time(nullptr);
+  word.time = now > 0 ? static_cast<uint32_t>(now) : 0;
+  word.headword = entry.headword;
+  word.reading = entry.reading;
+  word.surface = matchedText_;
+  // The first sense; a grammar entry is summed up by its heading or first section line.
+  if (!entry.senses.empty()) {
+    for (const auto& gloss : entry.senses.front().glosses) {
+      if (!word.meaning.empty()) word.meaning += "; ";
+      word.meaning += gloss;
+    }
+    if (word.meaning.empty() && !entry.senses.front().notes.empty()) word.meaning = entry.senses.front().notes.front();
+  }
+  if (word.meaning.empty()) word.meaning = entry.subtitle;
+  word.dictionary = entry.source;
+  word.sentence = context_.sentence;
+  word.book = context_.bookTitle;
+  switch (JapaneseStudyWords::add(word)) {
+    case JapaneseStudyWords::AddResult::Added:
+      saved_ = true;
+      notice_.clear();
+      break;
+    case JapaneseStudyWords::AddResult::AlreadySaved:
+      saved_ = true;
+      notice_ = tr(STR_JP_WORD_ALREADY_SAVED);
+      break;
+    case JapaneseStudyWords::AddResult::Full:
+      notice_ = tr(STR_JP_STUDY_LIST_FULL);
+      break;
+    case JapaneseStudyWords::AddResult::Failed:
+      notice_ = tr(STR_JP_SAVE_FAILED);
+      break;
+  }
+  requestUpdate();
+}
+
+std::string JapaneseLookupActivity::chromeText() const {
+  std::string text;
+  for (const auto& tab : tabs_) text += tab.label;
+  if (!entries_.empty()) {
+    const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
+    text += entry.headword + entry.reading + entry.surface;
+  }
+  text += "\xE2\x80\xA6\xE2\x80\xB9\xE2\x80\xBA";  // … ‹ ›
+  return text;
+}
+
+void JapaneseLookupActivity::drawTabs() {
+  const int count = static_cast<int>(tabs_.size());
+  tabRects_.assign(static_cast<size_t>(count), PanelRect{});
+  const int top = panel_.y + kBorder;
+  closeRect_ = {panel_.x + panel_.width - kBorder - kTabH, top, kTabH, kTabH};
+  const int cross = 13;
+  renderer.drawLine(closeRect_.x + cross, top + cross, closeRect_.x + kTabH - cross, top + kTabH - cross, 2, true);
+  renderer.drawLine(closeRect_.x + cross, top + kTabH - cross, closeRect_.x + kTabH - cross, top + cross, 2, true);
+
+  int left = panel_.x + kBorder;
+  int available = panel_.width - 2 * kBorder - kTabH;
+  const bool overflow = count > available / kMinTabW;
+  if (overflow) {
+    left += kTabArrowW;
+    available -= 2 * kTabArrowW;
+  }
+  const int visible = std::max(1, std::min(count, available / kMinTabW));
+  const int active = tabOf(entryIndex_);
+  firstTab_ = std::clamp(firstTab_, std::max(0, active - visible + 1), active);
+  firstTab_ = std::min(firstTab_, std::max(0, count - visible));
+  const int tabW = available / visible;
+  const int textY = top + (kTabH - renderer.getLineHeight(fontId_) * kChipScale / 256) / 2;
+  for (int slot = 0; slot < visible && firstTab_ + slot < count; ++slot) {
+    const int index = firstTab_ + slot;
+    const PanelRect rect{left + slot * tabW, top, tabW, kTabH};
+    tabRects_[static_cast<size_t>(index)] = rect;
+    std::string label = tabs_[static_cast<size_t>(index)].label;
+    std::string shown = label;
+    while (!label.empty() && renderer.getTextWidthScaled(fontId_, shown.c_str(), kChipScale) > tabW - 10) {
+      utf8RemoveLastChar(label);
+      shown = label + "\xE2\x80\xA6";
+    }
+    if (index == active) {
+      renderer.fillRect(rect.x, rect.y, rect.width, rect.height, true);
+    } else {
+      renderer.drawRect(rect.x, rect.y, rect.width, rect.height, true);
+    }
+    const int textW = renderer.getTextWidthScaled(fontId_, shown.c_str(), kChipScale);
+    renderer.drawTextScaled(fontId_, rect.x + (tabW - textW) / 2, textY, shown.c_str(), kChipScale, index != active);
+  }
+  if (overflow) {
+    if (firstTab_ > 0) renderer.drawTextScaled(fontId_, panel_.x + 8, textY, "\xE2\x80\xB9", kChipScale, true);
+    if (firstTab_ + visible < count) {
+      renderer.drawTextScaled(fontId_, closeRect_.x - kTabArrowW + 6, textY, "\xE2\x80\xBA", kChipScale, true);
+    }
+  }
+  renderer.fillRect(panel_.x, top + kTabH, panel_.width, 2, true);
+}
+
+void JapaneseLookupActivity::drawFooter() {
+  const int left = panel_.x + kPad;
+  const int top = panel_.y + panel_.height - kFooterH;
+  const int textY = top + (kFooterH - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
+  if (static_cast<size_t>(screen_) + 1 < screenStarts_.size()) {
+    // A small downward triangle: more of this entry on the next screen.
+    const int ty = top + kFooterH / 2 - 4;
+    const int xs[] = {left, left + 12, left + 6};
+    const int ys[] = {ty, ty, ty + 8};
+    renderer.fillPolygon(xs, ys, 3, true);
+  }
+  if (depth_ > 0) {
+    // Stacked lookups: one dot per panel underneath.
+    for (int d = 0; d < depth_; ++d) renderer.fillRect(left + 24 + d * 8, top + kFooterH / 2 - 2, 4, 4, true);
+  }
+  saveRect_ = {};
+  if (context_.canSave) {
+    saveRect_ = {panel_.x + panel_.width - kPad - kSaveW, top + 3, kSaveW, kFooterH - 8};
+    if (saved_) {
+      renderer.fillRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, true);
+    } else {
+      renderer.drawRoundedRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, 2, 6, true);
+    }
+    const char* label = saved_ ? tr(STR_JP_WORD_SAVED) : tr(STR_JP_SAVE_WORD);
+    const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, saveRect_.x + (kSaveW - labelW) / 2,
+                      saveRect_.y + (saveRect_.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2, label, !saved_,
+                      EpdFontFamily::BOLD);
+  }
+  // A message about saving, else the entry's place within its tab.
+  char position[16] = "";
+  if (!tabs_.empty()) {
+    const Tab& tab = tabs_[static_cast<size_t>(tabOf(entryIndex_))];
+    if (tab.count > 1) snprintf(position, sizeof(position), "%d/%d", entryIndex_ - tab.first + 1, tab.count);
+  }
+  const int centreLeft = left + 24 + kMaxDepth * 8;
+  const int centreRight = context_.canSave ? saveRect_.x - 8 : panel_.x + panel_.width - kPad;
+  const std::string shown = renderer.truncatedText(SMALL_FONT_ID, notice_.empty() ? position : notice_.c_str(),
+                                                   std::max(1, centreRight - centreLeft));
+  const int shownW = renderer.getTextWidth(SMALL_FONT_ID, shown.c_str());
+  renderer.drawText(SMALL_FONT_ID, centreLeft + (centreRight - centreLeft - shownW) / 2, textY, shown.c_str(), true);
 }
 
 void JapaneseLookupActivity::layoutPanel() {
@@ -484,7 +677,7 @@ void JapaneseLookupActivity::layoutPanel() {
   const int margin = 8;
   panel_.x = insetLeft + margin;
   panel_.width = screenW - insetLeft - insetRight - 2 * margin;
-  panel_.height = (screenH - insetTop - insetBottom) * 3 / 5;
+  panel_.height = (screenH - insetTop - insetBottom) * 13 / 20;
   // The panel takes the half of the screen away from the tapped word, so the word stays visible.
   panel_.y = tapY_ > screenH / 2 ? insetTop + margin : screenH - insetBottom - margin - panel_.height;
   laidOutPanel_ = true;
@@ -542,7 +735,7 @@ void JapaneseLookupActivity::layoutEntry() {
   const int chipH = renderer.getLineHeight(fontId_) * kChipScale / 256 + 6;
 
   // Everything on the page is measured first, so its glyphs are loaded before wrapping.
-  std::string all = entry.headword + entry.reading + entry.bookReading + entry.subtitle;
+  std::string all = chromeText() + entry.bookReading + entry.subtitle;
   for (const auto& sense : entry.senses) {
     for (const auto& s : sense.glosses) all += s;
     for (const auto& s : sense.notes) all += s;
@@ -640,7 +833,7 @@ void JapaneseLookupActivity::drawReading(const std::string& reading, const int p
 
 int JapaneseLookupActivity::drawHeader(const Entry& entry) {
   const int left = panel_.x + kPad;
-  int y = panel_.y + kPad;
+  int y = panel_.y + kBorder + kTabH + 8;
   const int lineH = renderer.getLineHeight(fontId_);
   if (!entry.reading.empty() && entry.reading != entry.headword) {
     if (entry.kanji) {
@@ -671,6 +864,8 @@ void JapaneseLookupActivity::showEntry(const int index, const int screen) {
     laidOutEntry_ = -1;
   }
   screen_ = screen;
+  notice_.clear();
+  updateSaved();
   requestUpdate();
 }
 
@@ -713,9 +908,10 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
       scan += lines_[runs_[next].line].text;
     }
     if (!startsWithJapanese(scan)) return false;
-    auto nested = makeUniqueNoThrow<JapaneseLookupActivity>(renderer, mappedInput, std::move(scan), before, fontId_,
-                                                            tapY_, "", depth_ + 1, dictionaryFontFamily_,
-                                                            dictionaryFontPointSize_);
+    // A word found inside an entry is saved with the entry line it was read in.
+    auto nested = makeUniqueNoThrow<JapaneseLookupActivity>(
+        renderer, mappedInput, std::move(scan), before, fontId_, tapY_, "", depth_ + 1, dictionaryFontFamily_,
+        dictionaryFontPointSize_, JapaneseLookupContext{text, context_.bookTitle, context_.canSave});
     if (!nested) {
       LOG_ERR("JPL", "OOM allocating nested lookup");
       return false;
@@ -730,6 +926,7 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
       usingDictionaryFont_ = false;
       activateFont();
       laidOutEntry_ = -1;
+      updateSaved();
       requestUpdate();
     });
     return true;
@@ -743,7 +940,12 @@ void JapaneseLookupActivity::loop() {
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    closeAll();
+    // Holding Confirm saves the word on boards without touch; a press closes the panels.
+    if (context_.canSave && mappedInput.getHeldTime() >= kSaveHoldMs) {
+      saveWord();
+    } else {
+      closeAll();
+    }
     return;
   }
   const int entryCount = static_cast<int>(entries_.size());
@@ -788,6 +990,27 @@ void JapaneseLookupActivity::loop() {
       closeAll();
       return;
     }
+    const auto hits = [x, y](const PanelRect& r) {
+      return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+    };
+    if (y < panel_.y + kBorder + kTabH) {
+      if (hits(closeRect_)) {
+        closeAll();
+        return;
+      }
+      for (size_t t = 0; t < tabRects_.size(); ++t) {
+        if (!hits(tabRects_[t])) continue;
+        showTab(static_cast<int>(t));
+        return;
+      }
+      // The scroll marks beside the tabs.
+      showTab(tabOf(entryIndex_) + (x < panel_.x + panel_.width / 2 ? -1 : 1));
+      return;
+    }
+    if (context_.canSave && y >= panel_.y + panel_.height - kFooterH && x >= saveRect_.x - 8) {
+      saveWord();
+      return;
+    }
     if (lookUpTappedText(x, y)) return;
     if (entryCount <= 1 && screenCount <= 1) {
       closeAll();
@@ -801,6 +1024,16 @@ void JapaneseLookupActivity::loop() {
     return;
   }
 
+  if (tabs_.size() > 1) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+      showTab(tabOf(entryIndex_) + 1);
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+      showTab(tabOf(entryIndex_) - 1);
+      return;
+    }
+  }
   if (mappedInput.wasReleased(MappedInputManager::Button::Right) ||
       mappedInput.wasReleased(MappedInputManager::Button::Down) ||
       DictUtils::dictionaryPageButtonTriggered(mappedInput, false)) {
@@ -837,10 +1070,9 @@ void JapaneseLookupActivity::render(RenderLock&&) {
   }
 
   const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
-  renderer.ensureSdCardFontReady(fontId_, (entry.headword + entry.reading + entry.surface).c_str(), 0x03);
+  renderer.ensureSdCardFontReady(fontId_, chromeText().c_str(), 0x03);
   bodyTop_ = drawHeader(entry);
-  const int footH = renderer.getLineHeight(SMALL_FONT_ID) + 6;
-  bodyBottom_ = panel_.y + panel_.height - kPad / 2 - footH;
+  bodyBottom_ = panel_.y + panel_.height - kFooterH;
   if (laidOutEntry_ != entryIndex_) {
     layoutEntry();
     screen_ = std::clamp(screen_, 0, static_cast<int>(screenStarts_.size()) - 1);
@@ -893,28 +1125,9 @@ void JapaneseLookupActivity::render(RenderLock&&) {
     y += line.height;
   }
 
-  // Footer: the dictionary, the entry's place among the entries, and a mark when the entry goes on.
-  char footer[96];
-  if (entries_.size() > 1) {
-    snprintf(footer, sizeof(footer), "%s   %d/%d", entry.source.c_str(), entryIndex_ + 1,
-             static_cast<int>(entries_.size()));
-  } else {
-    snprintf(footer, sizeof(footer), "%s", entry.source.c_str());
-  }
-  const int footY = panel_.y + panel_.height - kPad / 2 - renderer.getLineHeight(SMALL_FONT_ID);
-  const int footW = renderer.getTextWidth(SMALL_FONT_ID, footer);
-  renderer.drawText(SMALL_FONT_ID, panel_.x + panel_.width - kPad - footW, footY, footer, true);
-  if (static_cast<size_t>(screen_) + 1 < screenStarts_.size()) {
-    // A small downward triangle: more of this entry on the next screen.
-    const int tx = left;
-    const int ty = footY + 4;
-    const int xs[] = {tx, tx + 12, tx + 6};
-    const int ys[] = {ty, ty, ty + 8};
-    renderer.fillPolygon(xs, ys, 3, true);
-  }
-  if (depth_ > 0) {
-    // Stacked lookups: one dot per panel underneath.
-    for (int d = 0; d < depth_; ++d) renderer.fillRect(left + 24 + d * 8, footY + 6, 4, 4, true);
-  }
+  // The tabs' glyphs may have been replaced while the body loaded.
+  renderer.ensureSdCardFontReady(fontId_, chromeText().c_str(), 0x03);
+  drawTabs();
+  drawFooter();
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

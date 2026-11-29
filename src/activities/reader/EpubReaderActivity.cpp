@@ -26,6 +26,9 @@
 #ifndef SIMULATOR
 #include <InputWake.h>
 #endif
+#include <DictIndex.h>
+#include <Epub/RubySize.h>
+#include <Epub/blocks/VerticalTextBlock.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <MemoryBudget.h>
@@ -42,10 +45,6 @@
 #include <type_traits>
 #include <utility>
 
-#include <DictIndex.h>
-#include <Epub/RubySize.h>
-#include <Epub/blocks/VerticalTextBlock.h>
-
 #include "../settings/DictionarySelectActivity.h"
 #include "../settings/KOReaderSettingsActivity.h"
 #include "BookFontSystem.h"
@@ -56,7 +55,6 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "DictionaryWordSelectActivity.h"
-#include "JapaneseLookupActivity.h"
 #include "EpubGrayscale.h"
 #include "EpubReaderBookmarkListActivity.h"
 #include "EpubReaderChapterSelectionActivity.h"
@@ -68,6 +66,8 @@
 #include "EpubReaderUtils.h"
 #include "GlobalActions.h"
 #include "HyphenationPackStore.h"
+#include "JapaneseLookupActivity.h"
+#include "JapaneseStudyWordsActivity.h"
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
 #include "LookedUpWordsActivity.h"
@@ -100,6 +100,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
+#include "util/JapaneseSentence.h"
 #if CROSSINK_APP_CAP_TOUCH
 #include "components/TouchHeaderBackButton.h"
 #endif
@@ -2959,6 +2960,7 @@ void EpubReaderActivity::openReaderMenu() {
     data.wordHoldAction = action;
     return saveBookReaderSettingsFile(cachePath, data);
   });
+  menuActivity->setJapaneseBook(isJapaneseBook());
   menuActivity->setChapterTitle(std::move(chapterTitle));
   menuActivity->setTimeLeft(timeLeft);
 #if CROSSINK_SCALABLE_FONTS
@@ -4628,6 +4630,23 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
                                else
                                  requestUpdate();
                              });
+      break;
+    }
+    case EpubReaderMenuAction::JP_STUDY_WORDS: {
+      auto words = makeUniqueNoThrow<JapaneseStudyWordsActivity>(renderer, mappedInput);
+      if (!words) {
+        LOG_ERR("JPSW", "OOM: study words screen");
+        requestUpdate();
+        break;
+      }
+      pauseReadingPaceTimer("study_words");
+      startActivityForResult(std::move(words), [this, returnToReaderMenu](const ActivityResult&) {
+        resumeReadingPaceTimer("study_words_return");
+        if (returnToReaderMenu)
+          openReaderMenu();
+        else
+          requestUpdate();
+      });
       break;
     }
     case EpubReaderMenuAction::SET_BOOK_DICTIONARY: {
@@ -10043,12 +10062,13 @@ bool EpubReaderActivity::handleTapWordLookup(const int x, const int y) {
 }
 
 void EpubReaderActivity::openJapaneseLookup(std::string scanText, const uint32_t precedingCp, const int tapY,
-                                            std::string bookReading) {
+                                            std::string bookReading, std::string sentence) {
   // The Dictionary Font settings in effect for this book (its own choice, else the global one).
   const BookReaderSettingsData bookSettings = loadBookReaderSettingsFile(epub->getCachePath());
   auto lookup = makeUniqueNoThrow<JapaneseLookupActivity>(
-      renderer, mappedInput, std::move(scanText), precedingCp, SETTINGS.getReaderFontId(), tapY,
-      std::move(bookReading), 0, bookSettings.dictionarySdFontFamilyName, bookSettings.dictionaryFontPointSize);
+      renderer, mappedInput, std::move(scanText), precedingCp, SETTINGS.getReaderFontId(), tapY, std::move(bookReading),
+      0, bookSettings.dictionarySdFontFamilyName, bookSettings.dictionaryFontPointSize,
+      JapaneseLookupContext{std::move(sentence), epub->getTitle(), isJapaneseBook()});
   if (!lookup) {
     LOG_ERR("JPL", "OOM allocating JapaneseLookupActivity");
     return;
@@ -10064,6 +10084,7 @@ void EpubReaderActivity::openJapaneseLookup(std::string scanText, const uint32_t
 bool EpubReaderActivity::lookupVerticalAt(const int x, const int y) {
   std::string scan;
   std::string reading;
+  std::string sentence;
   uint32_t preceding = 0;
   {
     RenderLock lock(*this);
@@ -10128,9 +10149,32 @@ bool EpubReaderActivity::lookupVerticalAt(const int x, const int y) {
         appendFrom(*next, 0, tapped.paragraphIndex, count);
       }
     }
+
+    // The sentence around the tap, from the tapped paragraph's text on this and the nearby pages.
+    std::string paragraph;
+    size_t hitByte = 0;
+    const auto gather = [&](const int index) {
+      const VerticalPage* source = verticalChapter->page(index);
+      if (!source) return;
+      for (size_t i = 0; i < source->glyphs.size(); ++i) {
+        const VerticalGlyph& g = source->glyphs[i];
+        if (g.paragraphIndex != tapped.paragraphIndex || VerticalParsedText::isImageMarker(g.codepoint)) continue;
+        if (index == verticalChapter->currentPage && i == static_cast<size_t>(hit)) hitByte = paragraph.size();
+        if (g.renderKind == VerticalGlyph::RotatedRun || g.renderKind == VerticalGlyph::UprightRun) {
+          paragraph += source->glyphTextStr(g);
+        } else {
+          utf8AppendCodepoint(g.codepoint, paragraph);
+        }
+      }
+    };
+    const int current = verticalChapter->currentPage;
+    if (current > 0) gather(current - 1);
+    gather(current);
+    if (current + 1 < verticalChapter->pageCount()) gather(current + 1);
+    sentence = JapaneseSentence::extract(paragraph, hitByte);
   }
   if (!JapaneseLookupActivity::startsWithJapanese(scan)) return false;
-  openJapaneseLookup(std::move(scan), preceding, y, std::move(reading));
+  openJapaneseLookup(std::move(scan), preceding, y, std::move(reading), std::move(sentence));
   return true;
 }
 
@@ -10158,13 +10202,19 @@ bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
     std::string scan;
     std::string word;
     int chars = 0;
+    std::string pageText;
+    size_t hitByte = 0;
   } hit{renderer, x, y, layout.marginLeft, layout.marginTop};
 
   struct Visitor {
     static bool visit(const PageTextLine& line, void* raw) {
       auto& context = *static_cast<HitContext*>(raw);
       const TextBlock* block = line.block;
-      if (!block || context.done) return !context.done;
+      if (!block) return true;
+      // The whole page's text is kept for the sentence around the tapped word.
+      const size_t lineStart = context.pageText.size();
+      for (uint16_t i = 0; i < block->wordCount(); ++i) context.pageText += block->visibleWordText(i);
+      if (context.done) return true;
       const auto appendLine = [&](uint16_t from) {
         for (uint16_t i = from; i < block->wordCount() && context.chars < kLookupScanChars; ++i) {
           const char* text = block->visibleWordText(i);
@@ -10176,7 +10226,7 @@ bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
       };
       if (context.collecting) {
         appendLine(0);
-        return !context.done;
+        return true;
       }
       // The row band: the line's glyphs sit below its furigana, one font line high.
       const int fontId = SETTINGS.getReaderFontId();
@@ -10193,8 +10243,10 @@ bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
           context.wordIndex = i;
           context.word = block->visibleWordText(i);
           context.collecting = true;
+          context.hitByte = lineStart;
+          for (uint16_t k = 0; k < i; ++k) context.hitByte += strlen(block->visibleWordText(k));
           appendLine(i);
-          return !context.done;
+          return true;
         }
       }
       return true;
@@ -10211,7 +10263,7 @@ bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
       while (uint32_t cp = utf8NextCodepoint(&p)) preceding = cp;
     }
     page.reset();
-    openJapaneseLookup(std::move(hit.scan), preceding, y, "");
+    openJapaneseLookup(std::move(hit.scan), preceding, y, "", JapaneseSentence::extract(hit.pageText, hit.hitByte));
     return true;
   }
 

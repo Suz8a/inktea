@@ -619,7 +619,8 @@ class EpubReaderActivity final : public Activity {
   bool handleTapWordLookup(int x, int y);
   bool lookupVerticalAt(int x, int y);
   bool lookupHorizontalAt(int x, int y);
-  void openJapaneseLookup(std::string scanText, uint32_t precedingCp, int tapY, std::string bookReading);
+  void openJapaneseLookup(std::string scanText, uint32_t precedingCp, int tapY, std::string bookReading,
+                          std::string sentence);
   void openWordSelect(bool framebufferContainsPage, int initialTouchX = -1, int initialTouchY = -1,
                       bool autoLookupInitialWord = false);
   std::unique_ptr<Page> reloadDictionaryLookupPage(int pageOffset = 0);

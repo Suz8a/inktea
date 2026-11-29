@@ -848,6 +848,7 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
   addSettingByName(readerSettings, allSettings, StrId::STR_FURIGANA);
   addSettingByName(readerSettings, allSettings, StrId::STR_FURIGANA_SIZE);
   readerSettings.push_back(SettingInfo::Action(StrId::STR_JP_DICTIONARIES, SettingAction::JapaneseDictionaries));
+  readerSettings.push_back(SettingInfo::Action(StrId::STR_JP_STUDY_WORDS, SettingAction::JapaneseStudyWords));
   addSettingByName(readerSettings, allSettings, StrId::STR_INDEXING_METHOD);
   return readerSettings;
 }
