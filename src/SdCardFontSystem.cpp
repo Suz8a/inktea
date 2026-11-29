@@ -240,7 +240,7 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer) {
 #if CROSSINK_SCALABLE_FONTS
     const auto options = family->isScalable() ? ttfRenderOptions(TTF_RENDER_PROFILES.profileFor(wantedFamily))
                                               : freeink::font::FtFont::RenderOptions{};
-    const bool loaded = family->isScalable() ? manager_.loadFamilyClosest(*family, renderer, targetPointSize, options)
+    const bool loaded = family->isScalable() ? loadReaderFamily(*family, renderer, targetPointSize, options)
                                              : manager_.loadFamilyClosest(*family, renderer, targetPointSize);
 #else
     const bool loaded = manager_.loadFamilyClosest(*family, renderer, targetPointSize);
@@ -500,6 +500,22 @@ DictionaryFontActivation SdCardFontSystem::activateDictionaryFontImpl(GfxRendere
   return {readerFontId, false};
 }
 
+#if CROSSINK_SCALABLE_FONTS
+bool SdCardFontSystem::loadReaderFamily(const SdCardFontFamilyInfo& family, GfxRenderer& renderer,
+                                        const uint8_t pointSize,
+                                        const freeink::font::FtFont::RenderOptions& options) {
+  if (manager_.loadFamilyClosest(family, renderer, pointSize, options)) return true;
+  // Every scalable face shares one fixed engine arena, and the UI Fallback Font can be left in the
+  // way after a dictionary popup unloaded the reading font. The reading font comes first: free the
+  // fallback, load the reader, then let the fallback have what remains.
+  LOG_INF("SDFS", "Retrying %s without the UI fallback font", family.name.c_str());
+  filenameFontSystem.release(renderer);
+  const bool loaded = manager_.loadFamilyClosest(family, renderer, pointSize, options);
+  filenameFontSystem.ensureLoaded(renderer);
+  return loaded;
+}
+#endif
+
 int SdCardFontSystem::restoreReaderFont(GfxRenderer& renderer) {
 #if CROSSINK_SCALABLE_FONTS
   ScalableFontAccess access;
@@ -517,7 +533,7 @@ int SdCardFontSystem::restoreReaderFont(GfxRenderer& renderer) {
   ensureRegistry();
   if (const auto* family = registry_.findFamily(familyName); family && family->isScalable()) {
     const auto options = ttfRenderOptions(TTF_RENDER_PROFILES.profileFor(familyName));
-    if (manager_.loadFamilyClosest(*family, renderer, SETTINGS.getSdFontTargetPointSize(), options)) {
+    if (loadReaderFamily(*family, renderer, SETTINGS.getSdFontTargetPointSize(), options)) {
       loadedFontPointSize_ = SETTINGS.getSdFontTargetPointSize();
       return manager_.getFontId(familyName);
     }

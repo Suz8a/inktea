@@ -121,6 +121,12 @@ class SdCardFontSystem {
   int restoreReaderFont(GfxRenderer& renderer);
 
  private:
+#if CROSSINK_SCALABLE_FONTS
+  // Loads the reading font, freeing the UI Fallback Font for a second try if the font engine's
+  // arena cannot hold both.
+  bool loadReaderFamily(const SdCardFontFamilyInfo& family, GfxRenderer& renderer, uint8_t pointSize,
+                        const freeink::font::FtFont::RenderOptions& options);
+#endif
   DictionaryFontActivation activateDictionaryFontImpl(GfxRenderer& renderer, const char* familyName,
                                                       uint8_t targetPointSize);
 

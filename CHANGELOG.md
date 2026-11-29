@@ -6,6 +6,10 @@
 - Tap a word once to look it up (**Settings > Controls > Tap Word to Look Up**). Japanese books use Matcha's Yomitan-converted dictionaries in `/dictionaries/jp/` (vocabulary, names, grammar, kanji) with conjugations undone; other languages, such as English and Spanish, use CrossInk's StarDict dictionaries. Taps between words and swipes still turn pages.
 - `tools/dict_convert/convert_jmdict.py` converts Yomitan dictionaries to the device format. See [Japanese reading and tap lookup](docs/japanese-reading.md).
 
+### Fixed
+
+- Keep the reading font after closing a dictionary lookup that used a different Dictionary Font. The reading font could fail to reload while the UI Fallback Font was open, leaving the page blank or badly spaced until the reader slept and woke.
+
 ## [Unreleased]
 
 ### Added
