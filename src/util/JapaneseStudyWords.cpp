@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <mutex>
 
 namespace {
@@ -16,6 +17,7 @@ constexpr char kHeader[] = "#crossink-jp-study 1\n";
 constexpr size_t kFields = 8;
 constexpr size_t kMaxLine = 1280;
 std::mutex studyMutex;
+constexpr char kExportTimePath[] = "/.crosspoint/jp-study-export.txt";
 // Hashes of the saved headword+reading pairs, loaded once; at most 8 KB.
 std::vector<uint32_t> keys;
 bool keysLoaded = false;
@@ -276,5 +278,27 @@ bool JapaneseStudyWords::exportAnki(int& count) {
     Storage.remove(temp.c_str());
     return false;
   }
+  const std::string now = std::to_string(static_cast<uint32_t>(time(nullptr)));
+  if (!OwnedFileSwap::save("JPSW", kExportTimePath, reinterpret_cast<const uint8_t*>(now.data()), now.size())) {
+    LOG_ERR("JPSW", "Cannot remember the export time");
+  }
   return true;
+}
+
+uint32_t JapaneseStudyWords::lastExportTime() {
+  std::lock_guard<std::mutex> lock(studyMutex);
+  HalFile file;
+  if (!Storage.exists(kExportTimePath) || !Storage.openFileForRead("JPSW", kExportTimePath, file)) return 0;
+  char text[16]{};
+  const int count = file.read(text, sizeof(text) - 1);
+  file.close();
+  return count > 0 ? static_cast<uint32_t>(strtoul(text, nullptr, 10)) : 0;
+}
+
+bool JapaneseStudyWords::forEach(void (*visit)(void*, const JapaneseStudyWord&), void* context) {
+  std::lock_guard<std::mutex> lock(studyMutex);
+  return forEachLine([&](uint32_t, const std::string& line) {
+    JapaneseStudyWord word;
+    if (parse(line, word)) visit(context, word);
+  });
 }

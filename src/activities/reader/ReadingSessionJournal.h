@@ -20,6 +20,8 @@ struct Record {
 using Upload = bool (*)(void*, const Record&);
 bool uploadPending(Upload upload, void* context);
 bool save(const Record& record);
+// Reads every stored record without removing any. False on a directory error.
+bool forEach(void (*visit)(void* context, const Record& record), void* context);
 
 class Session {
   Record pending{};

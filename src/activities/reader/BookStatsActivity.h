@@ -2,13 +2,15 @@
 
 #include <HalClock.h>
 
+#include <memory>
 #include <string>
 
 #include "../Activity.h"
 #include "BookReadingStats.h"
 #include "BookStatsView.h"
 #include "GlobalReadingStats.h"
-#include "ReadingInsights.h"
+#include "InsightsData.h"
+#include "InsightsView.h"
 
 class BookStatsActivity final : public Activity {
   enum class Page : uint8_t { PerBook, ThisDevice, AllDevices, Insights, EditDates };
@@ -21,7 +23,10 @@ class BookStatsActivity final : public Activity {
   GlobalReadingStats globalStats;
   GlobalReadingStats allDevicesStats;
   DailyReadingStats::Summary dailySummary;
-  ReadingInsights insights;
+  // Reading Insights: gathered when the page is first shown.
+  std::unique_ptr<InsightsData> insights;
+  InsightsView::State insightsState;
+  InsightsView::Targets insightsTargets;
   bool showAllDevicesStats = false;
   bool returnToHomeOnExit = false;
   float progressPercent = -1.0f;
@@ -56,6 +61,8 @@ class BookStatsActivity final : public Activity {
   void exitStatsActivity();
   bool showPreviousStatsPage();
   bool showNextStatsPage();
+  void loadInsights();
+  void handleInsightsInput();
   int pageIndex() const;
   int pageCount() const { return showAllDevicesStats ? 4 : 3; }
   bool selectEditFieldFromTouchTarget(int touchTarget);

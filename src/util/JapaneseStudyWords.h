@@ -26,4 +26,7 @@ class JapaneseStudyWords {
   static bool removeAt(uint32_t offset);
   // Writes a text file Anki imports (File > Import). count receives the number of words.
   static bool exportAnki(int& count);
+  // When the words were last exported (0 for never).
+  static uint32_t lastExportTime();
+  static bool forEach(void (*visit)(void* context, const JapaneseStudyWord& word), void* context);
 };

@@ -7,7 +7,8 @@
 - Japanese lookup panel: one tab per dictionary, a close button, and **Save word** (hold Confirm on button boards).
 - **Japanese Study Words** (reader menu and Settings > Reader): saved words with their sentence and book, and **Export for Anki**, which writes `Japanese Study Words.txt` to the card. English and Spanish lookups are unchanged.
 - Highlight text in vertical Japanese books: long-press a character, tap where the passage ends, then **Highlight** or **Look Up**. Highlights show in both vertical and horizontal reading. Percentage, bookmark and highlight jumps now work within a vertical chapter.
-- Add a **Reading Insights** page to Reading Stats, inspired by the KOReader Reading Insights plugin: time read over the last 7 days, daily and weekly streaks, days read in each of the last 12 months, this and last month's time, and a 26-week reading calendar. Swipe past the existing stats pages to reach it. Needs a clock.
+- **Reading Insights** in Reading Stats has Overview, Books and Japanese tabs and a page per book: streaks, time by language, per-book progress, daily time and likely finish, series and authors, Japanese characters per hour, lookups and study words. Needs a clock. Layout ideas come from the KOReader Reading Insights plugin.
+- Fix reading time, sessions and pages not being counted while reading vertically.
 - `tools/dict_convert/convert_jmdict.py` converts Yomitan dictionaries to the device format. See [Japanese reading and tap lookup](docs/japanese-reading.md).
 
 ### Fixed

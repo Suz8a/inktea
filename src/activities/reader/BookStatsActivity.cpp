@@ -1,5 +1,6 @@
 #include "BookStatsActivity.h"
 
+#include <Memory.h>
 #include <I18n.h>
 
 #include "BookStatsView.h"
@@ -310,7 +311,6 @@ void BookStatsActivity::onEnter() {
   ignoreInitialPowerRelease = mappedInput.isPressed(MappedInputManager::Button::Power);
   if (bookCachePath.empty()) page = Page::ThisDevice;
   loadDailySummary();
-  if (!usesNoRtcSingleScreenLayout()) loadReadingInsights(globalStats, insights);
   previousOrientation = renderer.getOrientation();
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
   requestUpdate();
@@ -345,6 +345,7 @@ bool BookStatsActivity::showNextStatsPage() {
     default:
       return false;
   }
+  if (page == Page::Insights) loadInsights();
   requestUpdate();
   return true;
 }
@@ -370,6 +371,112 @@ bool BookStatsActivity::showPreviousStatsPage() {
 int BookStatsActivity::pageIndex() const {
   if (page == Page::Insights) return pageCount() - 1;
   return static_cast<int>(page);
+}
+
+void BookStatsActivity::loadInsights() {
+  insightsState = {};
+  if (insights) return;
+  insights = makeUniqueNoThrow<InsightsData>();
+  if (!insights) {
+    LOG_ERR("Insights", "OOM: insights data");
+    page = showAllDevicesStats ? Page::AllDevices : Page::ThisDevice;
+    return;
+  }
+  RenderLock lock(*this);
+  // The first visit reads each recent book's metadata, which takes a moment.
+  GUI.drawPopup(renderer, tr(STR_LOADING));
+  loadInsightsData(globalStats, *insights);
+}
+
+void BookStatsActivity::handleInsightsInput() {
+  const int books = insights ? static_cast<int>(insights->books.size()) : 0;
+  const auto show = [this]() { requestUpdate(); };
+  const auto back = [this, &show]() {
+    if (insightsState.book >= 0) {
+      insightsState.book = -1;
+      show();
+    } else if (insightsState.tab > 0) {
+      --insightsState.tab;
+      show();
+    } else {
+      showPreviousStatsPage();
+    }
+  };
+  if (TouchHeaderBackButton::wasTapped(mappedInput, TouchHeaderBackButton::compactHeaderRect(renderer))) {
+    if (insightsState.book >= 0) {
+      back();
+    } else {
+      exitStatsActivity();
+    }
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) &&
+      mappedInput.wasSwipe() == MappedInputManager::SwipeDir::None) {
+    mappedInput.suppressNextBackRelease();
+    if (insightsState.book >= 0) {
+      back();
+    } else {
+      exitStatsActivity();
+    }
+    return;
+  }
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Right) {
+    mappedInput.suppressNextBackRelease();
+    back();
+    return;
+  }
+  if (swipe == MappedInputManager::SwipeDir::Left) {
+    if (insightsState.book < 0 && insightsState.tab + 1 < InsightsView::TAB_COUNT) {
+      ++insightsState.tab;
+      show();
+    }
+    return;
+  }
+  int x = 0, y = 0;
+  if (mappedInput.wasScreenTapped(x, y)) {
+    if (insightsState.book >= 0) return;
+    const auto hits = [x, y](const Rect& r) {
+      return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+    };
+    for (int i = 0; i < InsightsView::TAB_COUNT; ++i) {
+      if (!hits(insightsTargets.tabs[i])) continue;
+      insightsState.tab = i;
+      show();
+      return;
+    }
+    for (int i = 0; i < insightsTargets.rowCount && i < books; ++i) {
+      if (insightsState.tab != InsightsView::BOOKS || !hits(insightsTargets.rows[i])) continue;
+      insightsState.book = insightsState.selected = i;
+      show();
+      return;
+    }
+    return;
+  }
+  const bool list = insightsState.book < 0 && insightsState.tab == InsightsView::BOOKS && insightsTargets.rowCount > 0;
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    mappedInput.suppressNextConfirmRelease();
+    if (list) {
+      insightsState.book = std::min(insightsState.selected, insightsTargets.rowCount - 1);
+      show();
+    }
+    return;
+  }
+  // Left and Right move between tabs; Up and Down choose a book.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    back();
+  } else if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+    if (insightsState.book < 0 && insightsState.tab + 1 < InsightsView::TAB_COUNT) {
+      ++insightsState.tab;
+      show();
+    }
+  } else if (list && mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+    insightsState.selected = (insightsState.selected + 1) % insightsTargets.rowCount;
+    show();
+  } else if (list && mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+    insightsState.selected = (insightsState.selected + insightsTargets.rowCount - 1) % insightsTargets.rowCount;
+    show();
+  }
 }
 
 bool BookStatsActivity::selectEditFieldFromTouchTarget(const int touchTarget) {
@@ -427,6 +534,11 @@ void BookStatsActivity::loop() {
                                                ignoreInitialPowerRelease) ||
       InputReleaseGuard::consumeInitialRelease(mappedInput, MappedInputManager::Button::Confirm,
                                                ignoreInitialConfirmRelease)) {
+    return;
+  }
+
+  if (page == Page::Insights) {
+    handleInsightsInput();
     return;
   }
 
@@ -599,13 +711,13 @@ void BookStatsActivity::render(RenderLock&&) {
       renderGlobalStatsPage(renderer, &mappedInput, tr(STR_STATS_ALL_DEVICES_SCREEN), allDevicesStats, true, true);
       break;
     case Page::Insights:
-      renderReadingInsightsPage(renderer, &mappedInput, insights, true);
+      if (insights) InsightsView::render(renderer, &mappedInput, *insights, insightsState, insightsTargets);
       break;
     case Page::EditDates:
       renderEditBookDatesPage(renderer, &mappedInput, bookTitle, stats, selectedEditField, true);
       break;
   }
-  if (page != Page::EditDates) {
+  if (page != Page::EditDates && !(page == Page::Insights && insightsState.book >= 0)) {
     drawPageIndicators(renderer, pageIndex(), pageCount());
   }
   renderer.displayBuffer();

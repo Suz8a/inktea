@@ -103,6 +103,7 @@
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "util/JapaneseSentence.h"
+#include "util/ReadingLog.h"
 #if CROSSINK_APP_CAP_TOUCH
 #include "components/TouchHeaderBackButton.h"
 #endif
@@ -1769,6 +1770,11 @@ bool EpubReaderActivity::resetBookReaderSettings(const std::string& filePath) {
 }
 
 float EpubReaderActivity::getCurrentBookProgressPercent(float unavailable) const {
+  if (verticalChapter && !activeFootnotePreview && epub && verticalChapter->pageCount() > 0 && epub->getBookSize() > 0) {
+    const float read = static_cast<float>(verticalChapter->currentPage) /
+                       static_cast<float>(verticalChapter->pageCount());
+    return epub->calculateProgress(currentSpineIndex, read) * 100.0f;
+  }
   const int totalPages = section ? section->estimatedTotalPages() : 0;
   if (activeFootnotePreview || !epub || !section || totalPages == 0 || epub->getBookSize() == 0) {
     return unavailable;
@@ -1776,6 +1782,23 @@ float EpubReaderActivity::getCurrentBookProgressPercent(float unavailable) const
 
   const float chapterProgress = static_cast<float>(section->currentPage) / static_cast<float>(totalPages);
   return epub->calculateProgress(currentSpineIndex, chapterProgress) * 100.0f;
+}
+
+uint16_t EpubReaderActivity::japaneseCharacters(const Page& page) {
+  uint32_t count = 0;
+  page.forEachTextLine(
+      [](const PageTextLine& line, void* context) {
+        if (!line.block) return true;
+        for (uint16_t i = 0; i < line.block->wordCount(); ++i) {
+          const auto* p = reinterpret_cast<const unsigned char*>(line.block->visibleWordText(i));
+          while (const uint32_t cp = utf8NextCodepoint(&p)) {
+            if (cp > 0x3000) ++*static_cast<uint32_t*>(context);
+          }
+        }
+        return true;
+      },
+      &count);
+  return static_cast<uint16_t>(std::min<uint32_t>(count, UINT16_MAX));
 }
 
 void EpubReaderActivity::pauseReadingPaceTimer(const char* reason) {
@@ -1790,6 +1813,8 @@ void EpubReaderActivity::commitReadingStatsSession() {
   if (!statsTrackingActive) return;
   recordCurrentPageReadingTime("session_commit");
   readingSessionJournal.flush();
+  ReadingLog::flush();
+  if (epub && sessionReadingSeconds > 0) ReadingLog::registerBook(epub->getPath());
   commitReadingSession(stats, globalStats, sessionReadingSeconds, &readingSessionDates);
   sessionReadingSeconds = 0;
   readingSessionDates.reset();
@@ -1828,7 +1853,7 @@ void EpubReaderActivity::syncStatsTrackingState() {
   statsCheckpointRevision = 0;
   dailyReadingSession.reset();
   readingSessionDates.reset();
-  pageShownAtMs = section && !activeFootnotePreview ? millis() : 0UL;
+  pageShownAtMs = (section || verticalChapter) && !activeFootnotePreview ? millis() : 0UL;
   startDailyReadingInterval();
   armReadingPaceWarmup("stats_toggle");
 }
@@ -1838,7 +1863,8 @@ void EpubReaderActivity::resumeReadingPaceTimer(const char*) {
     pageShownAtMs = 0UL;
     return;
   }
-  if (section && section->pageCount > 0 && section->currentPage >= 0 && section->currentPage < section->pageCount) {
+  if (verticalChapter ||
+      (section && section->pageCount > 0 && section->currentPage >= 0 && section->currentPage < section->pageCount)) {
     pageShownAtMs = millis();
     startDailyReadingInterval();
   } else {
@@ -1950,6 +1976,11 @@ void EpubReaderActivity::recordCurrentPageReadingTime(const char* source, const 
     getCurrentLocalDailyReadingDateTime(end);
     readingSessionDates.accept(end, SETTINGS.clockUtcOffsetQ, seconds);
     deferredReadingStats = {end, seconds, SETTINGS.clockUtcOffsetQ};
+    // A page's characters count once, however many intervals it was read in.
+    if (shownPageKey != countedPageKey) {
+      deferredReadingStats.chars = shownPageChars;
+      countedPageKey = shownPageKey;
+    }
     if (!deferStorage) flushDeferredReadingStats();
   }
   pageShownAtMs = 0UL;
@@ -1984,6 +2015,15 @@ void EpubReaderActivity::flushDeferredReadingStats(const bool allowCheckpoint) {
   const auto interval = deferredReadingStats;
   deferredReadingStats = {};
   const unsigned long startedAt = millis();
+  if (epub && interval.end.date.isValid()) {
+    ReadingLog::Day day;
+    day.day = readingStatsDayIndex(interval.end.date);
+    day.book = ReadingLog::keyFor(epub->getPath());
+    day.seconds = interval.seconds;
+    day.chars = interval.chars;
+    day.charSeconds = interval.chars > 0 ? interval.seconds : 0;
+    ReadingLog::add(day);
+  }
   if (epub && !readingSessionJournal.accept(epub->getPath().c_str(), interval.end, interval.utcOffset, interval.seconds,
                                             allowCheckpoint)) {
     LOG_ERR("SessionStats", "Reading session checkpoint deferred");
@@ -5735,9 +5775,21 @@ const char* EpubReaderActivity::storeClipping(const ClippingResult& clip, const 
     }
   }
   saved = addResult == ClippingStore::AddResult::Added && exported;
+  if (saved && statsTrackingActive) logActivity(/*lookups=*/0, /*highlights=*/1);
   return addResult == ClippingStore::AddResult::LimitReached ? tr(STR_CLIPPING_LIMIT_REACHED)
          : saved                                             ? tr(STR_CLIPPING_SAVED)
                                                              : tr(STR_CLIPPING_FAILED);
+}
+
+void EpubReaderActivity::logActivity(const uint32_t lookups, const uint32_t highlights) const {
+  ReadingStatsDateTime now;
+  if (!epub || !getCurrentLocalDailyReadingDateTime(now)) return;
+  ReadingLog::Day day;
+  day.day = readingStatsDayIndex(now.date);
+  day.book = ReadingLog::keyFor(epub->getPath());
+  day.lookups = lookups;
+  day.highlights = highlights;
+  ReadingLog::add(day);
 }
 
 void EpubReaderActivity::openVerticalSelection(const int anchorGlyph) {
@@ -7870,6 +7922,8 @@ void EpubReaderActivity::render(RenderLock&& lock) {
       currentPageFootnotes = std::move(p->footnotes);
     }
 
+    shownPageChars = isJapaneseBook() ? japaneseCharacters(*p) : 0;
+    shownPageKey = static_cast<uint32_t>(currentSpineIndex) << 16 | static_cast<uint16_t>(section->currentPage);
     const int renderFontId = activeSectionFontId != 0 ? activeSectionFontId : SETTINGS.getReaderFontId();
     if (!renderContents(std::move(p), renderFontId, layout.marginTop, layout.marginRight, layout.marginBottom,
                         layout.marginLeft, /*updatePanel=*/true)) {
@@ -10030,6 +10084,12 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
   verticalOriginY = marginTop;
   renderer.setRubyScale(key.rubyScale);
   VerticalPageUtils::loadGlyphs(renderer, fontId, *page);
+  uint32_t characters = 0;
+  for (const VerticalGlyph& g : page->glyphs) {
+    if (!VerticalParsedText::isImageMarker(g.codepoint) && g.codepoint > 0x3000) ++characters;
+  }
+  shownPageChars = static_cast<uint16_t>(std::min<uint32_t>(characters, UINT16_MAX));
+  shownPageKey = static_cast<uint32_t>(currentSpineIndex) << 16 | static_cast<uint16_t>(verticalChapter->currentPage);
   renderer.clearScreen(ReaderUtils::readerBackgroundColor());
   VerticalTextBlock block(*page);
   block.render(renderer, fontId, fontId, marginLeft, marginTop, ReaderUtils::readerForegroundBlack());
@@ -10040,6 +10100,12 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
   ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
   pageBufferStale.store(false, std::memory_order_relaxed);
   lastRenderCompleteMs = millis();
+  // The page is on screen: time reading it, as the horizontal render does.
+  const float percent = getCurrentBookProgressPercent(-1.0f);
+  renderedProgressPermille = percent >= 0.0f && percent <= 100.0f ? static_cast<int16_t>(percent * 10 + 0.5f)
+                                                                  : ReadingSessionJournal::UNKNOWN_PROGRESS;
+  pageShownAtMs = activeFootnotePreview ? 0UL : millis();
+  startDailyReadingInterval();
 
   // Progress is written when the page changes, not on every redraw.
   if (lastVerticalSavedSpine != currentSpineIndex || lastVerticalSavedPage != verticalChapter->currentPage) {
@@ -10129,6 +10195,15 @@ void EpubReaderActivity::turnVerticalPage(const bool forward) {
     return;
   }
   RenderLock lock(*this);
+  // Count the page being left, as horizontal page turns do.
+  uint32_t dwell = 0;
+  const bool read = currentPageReadingSecondsForStats(dwell, "vertical_turn");
+  recordCurrentPageReadingTime("vertical_turn", /*deferStorage=*/true);
+  if (forward && read && statsTrackingActive) {
+    stats.totalPagesTurned++;
+    globalStats.totalPagesTurned++;
+  }
+  pageShownAtMs = 0UL;
   if (forward) {
     if (verticalChapter->currentPage + 1 < verticalChapter->pageCount()) {
       verticalChapter->currentPage++;
@@ -10171,6 +10246,7 @@ void EpubReaderActivity::openJapaneseLookup(std::string scanText, const uint32_t
     LOG_ERR("JPL", "OOM allocating JapaneseLookupActivity");
     return;
   }
+  if (statsTrackingActive) logActivity(/*lookups=*/1, /*highlights=*/0);
   pauseReadingPaceTimer("japanese_lookup");
   startActivityForResult(std::move(lookup), [this](const ActivityResult&) {
     resumeReadingPaceTimer("japanese_lookup_return");

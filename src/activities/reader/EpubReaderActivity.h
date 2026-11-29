@@ -620,6 +620,12 @@ class EpubReaderActivity final : public Activity {
   bool lookupVerticalAt(int x, int y);
   bool lookupVerticalGlyph(size_t glyph, int tapY);
   bool applyPendingVerticalJump();
+  // The page on screen, for the characters-read count of Reading Insights.
+  uint16_t shownPageChars = 0;
+  uint32_t shownPageKey = 0;
+  uint32_t countedPageKey = UINT32_MAX;
+  static uint16_t japaneseCharacters(const Page& page);
+  void logActivity(uint32_t lookups, uint32_t highlights) const;
   // anchorGlyph: the long-pressed glyph of the page on screen, or -1 to choose the start.
   void openVerticalSelection(int anchorGlyph);
   // Saves a selected passage to the clipping store and My Clippings. Returns the message to show.

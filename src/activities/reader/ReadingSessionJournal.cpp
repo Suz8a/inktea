@@ -50,6 +50,44 @@ uint32_t randomWord() {
 }
 }  // namespace
 
+bool forEach(void (*visit)(void*, const Record&), void* context) {
+  const std::string directory = StatsStorage::localPath(DIRECTORY, true);
+  if (directory.empty()) return false;
+  if (!Storage.exists(directory.c_str())) return true;
+  FsFile dir = Storage.open(directory.c_str());
+  if (!dir || !dir.isDirectory()) {
+    dir.close();
+    LOG_ERR("SessionStats", "Cannot open reading session outbox");
+    return false;
+  }
+  for (FsFile file = dir.openNextFile(); file; file = dir.openNextFile()) {
+    char name[48]{};
+    const bool regular = !file.isDirectory();
+    const size_t length = file.getName(name, sizeof(name));
+    file.close();
+    // "<id>.bin" only: .bak and .tmp copies would count a session twice.
+    if (!regular || length != 36 || strcmp(name + 32, ".bin") != 0) continue;
+    name[32] = '\0';
+    char path[96];
+    pathFor(path, sizeof(path), directory, name);
+    Record record;
+    SyncFiles::Reader reader(path);
+    uint8_t version = 0;
+    const bool loaded =
+        reader.open() != SyncFiles::Reader::Source::None && reader.pod(version) &&
+        (version == 1 || version == VERSION) && reader.read(record.id, 32) && reader.read(record.document, 32) &&
+        reader.pod(record.startedAt) && reader.pod(record.endedAt) && reader.pod(record.seconds) &&
+        reader.pod(record.utcOffsetMinutes) &&
+        (version == 1 || (reader.pod(record.startProgressPermille) && reader.pod(record.endProgressPermille))) &&
+        reader.atEnd() && valid(record);
+    reader.close();
+    if (loaded) visit(context, record);
+  }
+  const bool ok = !FsHelpers::directoryIterationFailed(dir);
+  dir.close();
+  return ok;
+}
+
 bool save(const Record& record) {
   if (!valid(record)) return false;
   const std::string directory = StatsStorage::localPath(DIRECTORY, true);

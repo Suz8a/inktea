@@ -5,7 +5,6 @@
 #include "BookReadingStats.h"
 #include "DailyReadingStats.h"
 #include "GlobalReadingStats.h"
-#include "ReadingInsights.h"
 
 class GfxRenderer;
 class MappedInputManager;
@@ -38,9 +37,6 @@ void renderNoRtcCombinedStatsPage(GfxRenderer& renderer, const MappedInputManage
                                   float progressPercent, bool hasEstimatedTimeLeft, uint32_t estimatedTimeLeftSeconds,
                                   const GlobalReadingStats& deviceStats, const GlobalReadingStats* allDevicesStats,
                                   bool showButtonHints, bool showSyncAction = false);
-
-void renderReadingInsightsPage(GfxRenderer& renderer, const MappedInputManager* mappedInput,
-                               const ReadingInsights& insights, bool showButtonHints);
 
 void renderEditBookDatesPage(GfxRenderer& renderer, const MappedInputManager* mappedInput, const std::string& bookTitle,
                              const BookReadingStats& stats, int selectedField, bool showButtonHints);

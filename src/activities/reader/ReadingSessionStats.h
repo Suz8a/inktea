@@ -11,6 +11,7 @@ struct DeferredReadingStatsInterval {
   ReadingStatsDateTime end;
   uint32_t seconds = 0;
   uint8_t utcOffset = 255;
+  uint16_t chars = 0;  // Japanese characters on the page this interval counts
 };
 
 // Main-loop owned. Rendering and queued/held input keep periodic writes waiting;
