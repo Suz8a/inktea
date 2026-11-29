@@ -13,7 +13,7 @@
 
 ### Fixed
 
-- Remove the grain left on the page background by anti-aliased text on the X4 Pro. Text is now smoothed in two screen updates; **Settings > Reader > One-Pass Text Smoothing** brings back the single update.
+- Remove the grain left on the page background by anti-aliased text on the X4 Pro. Smoothed pages turn with the ordinary fast update and then get the gray step, without the whole-screen settle update; **Settings > Reader > Font Options > One-Pass Text Smoothing** brings back the single update.
 - Keep the reading font after closing a dictionary lookup that used a different Dictionary Font. The reading font could fail to reload while the UI Fallback Font was open, leaving the page blank or badly spaced until the reader slept and woke.
 
 ## [Unreleased]
