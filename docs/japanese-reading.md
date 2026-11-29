@@ -78,8 +78,8 @@ python3 tools/dict_convert/convert_jmdict.py --format yomitan --name grammar \
   --output-dir "/Volumes/XTEINK SD/dictionaries/jp/"
 ```
 
-A grammar entry shows its level, its sections (解説, 意味, 例文, 接続) and its examples. A word
-written in hiragana (くらい, ている) opens on its grammar pages, ahead of the vocabulary entries.
+A grammar entry shows its level, its sections (解説, 意味, 例文, 接続) and its examples. Dictionaries
+appear in the order set below.
 
 **Choose and order them:** Settings > Reader > **Japanese Dictionaries** lists every installed
 Japanese dictionary (dictionaries merged into one file, like DOJG and Donna, are listed one by one).
@@ -140,6 +140,8 @@ Keep all dictionaries in `/dictionaries/` (not `/.dictionaries/`), so both looku
   - **one page per entry and per dictionary**: every vocabulary entry for the word (本 ほん, 本 もと),
     then grammar and names entries, then one page per kanji. The footer names the dictionary and
     the page (`Jitendex 1/3`).
+- **Tabs** along the top of the panel jump between dictionaries (and the kanji pages); **×** closes
+  it. **Save word** adds the entry to Japanese Study Words with the sentence you tapped it in.
 - **In the panel:** swipe left/right for the next or previous page, swipe up/down (or tap the
   right/left half) to scroll a long entry, and **tap a Japanese word inside the entry** to look it
   up in a panel stacked on top (dots in the footer count the stack). **Back** returns to the
@@ -152,13 +154,24 @@ Keep all dictionaries in `/dictionaries/` (not `/.dictionaries/`), so both looku
   (page turns, status bar toggle). If the book has no dictionary installed, taps only turn pages.
 - Long-press works too, as in CrossInk.
 
+## 5. Study words and Anki
+
+**Japanese Study Words** (reader menu, or Settings > Reader) lists saved words, newest first. Tap one
+to read its meaning, sentence and book, or remove it. **Export for Anki** writes
+`Japanese Study Words.txt` to the top of the card; in Anki choose File > Import and pick it.
+
+## 6. Highlighting in vertical books
+
+Long-press a character to start a selection, tap another to extend it (swipe to turn pages, up to
+three pages), then choose **Highlight**, **Look Up** or **Cancel**. Swipe up or down to move the
+toolbar off the text. With Tap Word to Look Up turned off, the Long-press Word Action setting
+decides what a long press does. **Create Clipping** in the reader menu works too, and saved
+highlights are listed and removed under **View Clippings**.
+
 ## Limits of this fusion build
 
 - Vertical mode keeps one chapter's pages in PSRAM while the chapter is open; it is meant for the
   X4 Pro and other PSRAM boards, not the X3/X4.
-- Jumping to a percentage or a bookmark inside the *same* chapter in vertical mode reopens the
-  chapter at the page you were on; chapter changes (table of contents, next/previous chapter)
-  work normally.
 - Images inside vertical chapters are skipped.
 - Vertical page numbers differ from horizontal ones; switching modes maps your place by
   proportion within the chapter.

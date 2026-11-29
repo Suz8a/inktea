@@ -677,7 +677,7 @@ void JapaneseLookupActivity::layoutPanel() {
   const int margin = 8;
   panel_.x = insetLeft + margin;
   panel_.width = screenW - insetLeft - insetRight - 2 * margin;
-  panel_.height = (screenH - insetTop - insetBottom) * 13 / 20;
+  panel_.height = (screenH - insetTop - insetBottom) * 3 / 5;
   // The panel takes the half of the screen away from the tapped word, so the word stays visible.
   panel_.y = tapY_ > screenH / 2 ? insetTop + margin : screenH - insetBottom - margin - panel_.height;
   laidOutPanel_ = true;

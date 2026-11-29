@@ -87,6 +87,8 @@
 #include "SdCardFont.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
+#include "VerticalClipSelectionActivity.h"
+#include "VerticalPageUtils.h"
 #include "WordRef.h"
 #include "activities/home/RecentBookProgress.h"
 #include "activities/reader/ControlsOptionsActivity.h"
@@ -4333,11 +4335,32 @@ bool EpubReaderActivity::handleTouchDictionaryLookup() {
   }
 
   touchDictionaryLookupHandled = true;
-  if ((verticalChapter || isJapaneseBook()) && handleTapWordLookup(touchX, touchY)) {
+  if (verticalChapter) {
+    // With tap lookup on, a single tap already looks words up, so a long press selects text.
+    // Otherwise the long-press setting decides.
+    const uint8_t bookAction = loadBookReaderSettingsFile(epub->getCachePath()).wordHoldAction;
+    const uint8_t action = bookAction <= CrossPointSettings::WORD_HOLD_ASK ? bookAction : SETTINGS.wordHoldAction;
+    int glyph = -1;
+    {
+      RenderLock lock(*this);
+      const VerticalPage* page = verticalChapter->page(verticalChapter->currentPage);
+      if (page) {
+        glyph = VerticalPageUtils::glyphAt(renderer, SETTINGS.getReaderFontId(), *page, touchX, touchY, verticalOriginX,
+                                           verticalOriginY);
+      }
+    }
+    mappedInput.suppressCurrentTouchContact();
+    if (!SETTINGS.tapWordLookup && action == CrossPointSettings::WORD_HOLD_LOOKUP) {
+      handleTapWordLookup(touchX, touchY);
+    } else if (glyph >= 0) {
+      openVerticalSelection(glyph);
+    }
+    return true;
+  }
+  if (isJapaneseBook() && handleTapWordLookup(touchX, touchY)) {
     mappedInput.suppressCurrentTouchContact();
     return true;
   }
-  if (verticalChapter) return true;  // horizontal word selection does not apply to vertical pages
   openWordSelect(/*framebufferContainsPage=*/true, touchX, touchY, /*autoLookupInitialWord=*/true);
   return true;
 }
@@ -4610,6 +4633,10 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
       break;
     }
     case EpubReaderMenuAction::SAVE_CLIPPING: {
+      if (verticalChapter) {
+        openVerticalSelection(-1);
+        break;
+      }
       startClipSelection();
       break;
     }
@@ -5668,23 +5695,7 @@ void EpubReaderActivity::startClipSelection(const DictionaryClippingRequest* dic
       if (clip.memoryError) {
         clippingFeedback = tr(STR_MEMORY_ERROR);
       } else if (!clip.text.empty()) {
-        const size_t clippingIndex = CLIPPINGS.clippingCount();
-        const auto addResult = CLIPPINGS.addClipping(
-            static_cast<uint16_t>(currentSpineIndex), clip.sectionPage, clip.endSectionPage, clip.sectionPageCount,
-            clip.startPageWordIndex, clip.endPageWordIndex, clip.wordCount, chapterTitle.c_str(), clip.paragraphIndex,
-            clip.text, clip.tableSelection, clippingLayoutSignature, clip.sourceStart, clip.sourceEnd);
-        bool exported = false;
-        if (addResult == ClippingStore::AddResult::Added) {
-          exported = ClippingsManager::saveClipping(bookTitle, author, chapterTitle,
-                                                    static_cast<int>(clip.sectionPage) + 1, clip.text);
-          if (!exported && !CLIPPINGS.removeClippingAt(clippingIndex)) {
-            LOG_ERR("CLIP", "Failed to roll back clipping after export failure");
-          }
-        }
-        saved = addResult == ClippingStore::AddResult::Added && exported;
-        clippingFeedback = addResult == ClippingStore::AddResult::LimitReached ? tr(STR_CLIPPING_LIMIT_REACHED)
-                           : saved                                             ? tr(STR_CLIPPING_SAVED)
-                                                                               : tr(STR_CLIPPING_FAILED);
+        clippingFeedback = storeClipping(clip, bookTitle, author, chapterTitle, clippingLayoutSignature, saved);
       }
     }
     resumeReadingPaceTimer("clip_selection_return");
@@ -5702,6 +5713,76 @@ void EpubReaderActivity::startClipSelection(const DictionaryClippingRequest* dic
         drawToast(renderer, clippingFeedback);
       }
       delay(1000);
+    }
+    requestUpdate();
+  });
+}
+
+const char* EpubReaderActivity::storeClipping(const ClippingResult& clip, const std::string& bookTitle,
+                                              const std::string& author, const std::string& chapterTitle,
+                                              const uint32_t layoutSignature, bool& saved) {
+  const size_t clippingIndex = CLIPPINGS.clippingCount();
+  const auto addResult = CLIPPINGS.addClipping(
+      static_cast<uint16_t>(currentSpineIndex), clip.sectionPage, clip.endSectionPage, clip.sectionPageCount,
+      clip.startPageWordIndex, clip.endPageWordIndex, clip.wordCount, chapterTitle.c_str(), clip.paragraphIndex,
+      clip.text, clip.tableSelection, layoutSignature, clip.sourceStart, clip.sourceEnd);
+  bool exported = false;
+  if (addResult == ClippingStore::AddResult::Added) {
+    exported = ClippingsManager::saveClipping(bookTitle, author, chapterTitle, static_cast<int>(clip.sectionPage) + 1,
+                                              clip.text);
+    if (!exported && !CLIPPINGS.removeClippingAt(clippingIndex)) {
+      LOG_ERR("CLIP", "Failed to roll back clipping after export failure");
+    }
+  }
+  saved = addResult == ClippingStore::AddResult::Added && exported;
+  return addResult == ClippingStore::AddResult::LimitReached ? tr(STR_CLIPPING_LIMIT_REACHED)
+         : saved                                             ? tr(STR_CLIPPING_SAVED)
+                                                             : tr(STR_CLIPPING_FAILED);
+}
+
+void EpubReaderActivity::openVerticalSelection(const int anchorGlyph) {
+  if (!verticalChapter || verticalChapter->pageCount() == 0) return;
+  auto selection = makeUniqueNoThrow<VerticalClipSelectionActivity>(
+      renderer, mappedInput, *verticalChapter, static_cast<uint16_t>(currentSpineIndex), SETTINGS.getReaderFontId(),
+      verticalOriginX, verticalOriginY, verticalChapter->currentPage, anchorGlyph);
+  if (!selection) {
+    LOG_ERR("CLIP", "OOM: vertical selection");
+    requestUpdate();
+    return;
+  }
+  pauseReadingPaceTimer("clip_selection");
+  startActivityForResult(std::move(selection), [this](const ActivityResult& result) {
+    resumeReadingPaceTimer("clip_selection_return");
+    if (!result.isCancelled && verticalChapter) {
+      const auto& clip = std::get<ClippingResult>(result.data);
+      if (clip.lookUp) {
+        // The lookup panel opens over the page holding the selection, so draw that page first.
+        verticalChapter->currentPage = clip.sectionPage;
+        if (requestUpdateAndWait() == RequestUpdateResult::Rendered) {
+          // The panel takes the half of the screen away from the word.
+          const VerticalPage* page = verticalChapter->page(verticalChapter->currentPage);
+          const int tapY = page && clip.startPageWordIndex < page->glyphs.size()
+                               ? verticalOriginY + page->glyphs[clip.startPageWordIndex].y
+                               : 0;
+          lookupVerticalGlyph(clip.startPageWordIndex, tapY);
+          return;
+        }
+      } else if (!clip.text.empty()) {
+        std::string chapterTitle;
+        const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+        if (tocIndex >= 0) chapterTitle = epub->getTocItem(tocIndex).title;
+        bool saved = false;
+        const char* feedback =
+            storeClipping(clip, epub->getTitle(), epub->getAuthor(), chapterTitle, /*layoutSignature=*/0, saved);
+        if (saved && requestUpdateAndWait() != RequestUpdateResult::Rendered) {
+          LOG_ERR("CLIP", "Could not render saved highlight before clipping toast");
+        }
+        {
+          RenderLock lock(*this);
+          drawToast(renderer, feedback);
+        }
+        delay(1000);
+      }
     }
     requestUpdate();
   });
@@ -9940,29 +10021,20 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
     return;
   }
 
+  // A jump within the chapter already on screen (percentage, bookmark, highlight).
+  if (!needsBuild) applyPendingVerticalJump();
+
   const VerticalPage* page = verticalChapter->page(verticalChapter->currentPage);
   if (!page) return;
   verticalOriginX = marginLeft;
   verticalOriginY = marginTop;
   renderer.setRubyScale(key.rubyScale);
-  {
-    // SD-card fonts keep one page's glyph set resident: load this page's before drawing it.
-    std::string pageText;
-    pageText.reserve(page->glyphs.size() * 3);
-    for (const VerticalGlyph& g : page->glyphs) {
-      if (VerticalParsedText::isImageMarker(g.codepoint)) continue;
-      if (g.renderKind == VerticalGlyph::RotatedRun || g.renderKind == VerticalGlyph::UprightRun) {
-        pageText += page->glyphTextStr(g);
-      } else {
-        utf8AppendCodepoint(g.codepoint, pageText);
-        if (g.textId != VerticalGlyph::NO_TEXT) pageText += page->glyphTextStr(g);
-      }
-    }
-    renderer.ensureSdCardFontReady(fontId, pageText.c_str(), 0x03);
-  }
+  VerticalPageUtils::loadGlyphs(renderer, fontId, *page);
   renderer.clearScreen(ReaderUtils::readerBackgroundColor());
   VerticalTextBlock block(*page);
   block.render(renderer, fontId, fontId, marginLeft, marginTop, ReaderUtils::readerForegroundBlack());
+  VerticalPageUtils::drawSavedHighlights(renderer, fontId, *page, static_cast<uint16_t>(currentSpineIndex), marginLeft,
+                                         marginTop);
   renderVerticalStatusBar();
   openingFeedback.finish();
   ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
@@ -9993,9 +10065,35 @@ void EpubReaderActivity::placeVerticalPage(int targetPage, const float relayoutF
                                   static_cast<float>(cachedChapterTotalPageCount));
   }
   verticalGoToLastPage = false;
-  pendingPageJump.reset();
   verticalChapter->currentPage = std::clamp(targetPage, 0, std::max(0, pages - 1));
+  applyPendingVerticalJump();
   pagesUntilFullRefresh = 1;
+}
+
+bool EpubReaderActivity::applyPendingVerticalJump() {
+  if (pendingClippingIndex == UINT16_MAX && !pendingPageJump && !pendingPercentJump) return false;
+  const int pages = verticalChapter->pageCount();
+  if (pages == 0) return false;
+  int target = verticalChapter->currentPage;
+  const auto& clippings = CLIPPINGS.getClippings();
+  const bool known = pendingClippingIndex < clippings.size() &&
+                     clippings[pendingClippingIndex].spineIndex == static_cast<uint16_t>(currentSpineIndex);
+  if (known && clippingHasSourceRange(clippings[pendingClippingIndex])) {
+    target = verticalChapter->pageForSourceOffset(clippings[pendingClippingIndex].sourceStart);
+  } else if (pendingPageJump) {
+    // Saved by another layout of the chapter: the same relative place in this one.
+    const int savedCount = known ? std::max<int>(1, clippings[pendingClippingIndex].pageCount) : pages;
+    target = static_cast<int>(*pendingPageJump) * pages / savedCount;
+  } else if (pendingPercentJump) {
+    target = static_cast<int>(pendingSpineProgress * static_cast<float>(pages));
+  }
+  verticalChapter->currentPage = std::clamp(target, 0, pages - 1);
+  pendingClippingIndex = UINT16_MAX;
+  pendingPageJump.reset();
+  pendingPercentJump = false;
+  pendingParagraphIndex = UINT16_MAX;
+  pagesUntilFullRefresh = 1;
+  return true;
 }
 
 void EpubReaderActivity::renderVerticalStatusBar() const {
@@ -10082,6 +10180,18 @@ void EpubReaderActivity::openJapaneseLookup(std::string scanText, const uint32_t
 }
 
 bool EpubReaderActivity::lookupVerticalAt(const int x, const int y) {
+  int hit = -1;
+  {
+    RenderLock lock(*this);
+    const VerticalPage* page = verticalChapter ? verticalChapter->page(verticalChapter->currentPage) : nullptr;
+    if (!page) return false;
+    hit =
+        VerticalPageUtils::glyphAt(renderer, SETTINGS.getReaderFontId(), *page, x, y, verticalOriginX, verticalOriginY);
+  }
+  return hit >= 0 && lookupVerticalGlyph(static_cast<size_t>(hit), y);
+}
+
+bool EpubReaderActivity::lookupVerticalGlyph(const size_t glyph, const int y) {
   std::string scan;
   std::string reading;
   std::string sentence;
@@ -10089,26 +10199,8 @@ bool EpubReaderActivity::lookupVerticalAt(const int x, const int y) {
   {
     RenderLock lock(*this);
     const VerticalPage* page = verticalChapter ? verticalChapter->page(verticalChapter->currentPage) : nullptr;
-    if (!page || page->glyphs.empty()) return false;
-    const int cellPx = std::max(1, verticalCellPx(renderer, SETTINGS.getReaderFontId()));
-    const int px = x - verticalOriginX;
-    const int py = y - verticalOriginY;
-
-    // The glyph whose cell holds the tap; a near miss within half a cell still counts.
-    int hit = -1;
-    int bestDistance = INT32_MAX;
-    for (size_t i = 0; i < page->glyphs.size(); ++i) {
-      const VerticalGlyph& g = page->glyphs[i];
-      if (VerticalParsedText::isImageMarker(g.codepoint)) continue;
-      const int cx = g.x + cellPx / 2;
-      const int cy = g.y + cellPx / 2;
-      const int distance = std::abs(px - cx) + std::abs(py - cy);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        hit = static_cast<int>(i);
-      }
-    }
-    if (hit < 0 || bestDistance > cellPx) return false;
+    if (!page || glyph >= page->glyphs.size()) return false;
+    const int hit = static_cast<int>(glyph);
 
     const VerticalGlyph& tapped = page->glyphs[static_cast<size_t>(hit)];
     if (hit > 0 && page->glyphs[static_cast<size_t>(hit - 1)].paragraphIndex == tapped.paragraphIndex) {

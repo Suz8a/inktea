@@ -91,7 +91,11 @@ struct VerticalGlyph {
   // Opening bracket starting its column: set flush to the line head (tentsuki), the half em
   // before it deleted. Decided in layout, which knows where columns start (indents included).
   uint32_t lineHeadFlush : 1 = 0;
-  uint32_t byteOffset = 0;  // UTF-8 byte offset into that paragraph's text
+  // Identifies the character within the chapter. From the chapter build it is its position in
+  // the source text (see VerticalChapter::sourceStart) times four, plus which of up to four
+  // characters made from that one source character this is; the plain-text path stores a byte
+  // offset into the paragraph.
+  uint32_t byteOffset = 0;
   uint16_t x = 0;           // logical screen-space draw position
   uint16_t y = 0;           // logical screen-space draw position
   // Index into the owning VerticalPage's texts pool: the run string for
@@ -278,6 +282,9 @@ class VerticalParsedText {
     // CSS font-size in eighths of the body size; see VerticalGlyph::scale8.
     uint8_t scale8 = 8;
     uint8_t fontSlot = 0;  // see VerticalGlyph::fontSlot
+    // For each base codepoint, its position in the chapter's source text, counted as the
+    // horizontal layout counts it. Empty when unknown.
+    std::vector<uint32_t> sourceCps;
   };
 
   // continuesPreviousParagraph: pass true when this call carries the NEXT CHUNK of a paragraph

@@ -482,6 +482,14 @@ void VerticalParsedText::addAnnotatedParagraph(const std::vector<RubyRun>& runs,
     }
 
     const size_t runStartStreamIndex = stream_.size();
+    // The glyph's identity: its source position when known, else its byte offset in the run.
+    const auto identityOf = [&](const size_t k) -> uint32_t {
+      if (run.sourceCps.empty()) return static_cast<uint32_t>(baseOffsets[k]);
+      const size_t at = std::min<size_t>(baseCpIndex[k], run.sourceCps.size() - 1);
+      uint32_t repeat = 0;
+      while (repeat < 3 && repeat < at && run.sourceCps[at - repeat - 1] == run.sourceCps[at]) ++repeat;
+      return run.sourceCps[at] << 2 | repeat;
+    };
 
     if (run.rubyText.empty()) {
       for (size_t k = 0; k < baseCps.size(); k++) {
@@ -489,7 +497,7 @@ void VerticalParsedText::addAnnotatedParagraph(const std::vector<RubyRun>& runs,
         PendingChar pc{Kinsoku::verticalFormOf(baseCps[k]),
                        paragraphIndex,
                        run.fontSlot,
-                       static_cast<uint32_t>(baseOffsets[k]),
+                       identityOf(k),
                        run.style,
                        run.emphasis,
                        run.indentQuarters};
@@ -533,7 +541,7 @@ void VerticalParsedText::addAnnotatedParagraph(const std::vector<RubyRun>& runs,
         PendingChar pc{Kinsoku::verticalFormOf(baseCps[k]),
                        paragraphIndex,
                        run.fontSlot,
-                       static_cast<uint32_t>(baseOffsets[k]),
+                       identityOf(k),
                        style,
                        run.emphasis,
                        run.indentQuarters};

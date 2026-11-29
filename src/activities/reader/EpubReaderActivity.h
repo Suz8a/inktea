@@ -618,6 +618,13 @@ class EpubReaderActivity final : public Activity {
   // A single tap on a word: true when it opened a lookup (the tap is then not a page turn).
   bool handleTapWordLookup(int x, int y);
   bool lookupVerticalAt(int x, int y);
+  bool lookupVerticalGlyph(size_t glyph, int tapY);
+  bool applyPendingVerticalJump();
+  // anchorGlyph: the long-pressed glyph of the page on screen, or -1 to choose the start.
+  void openVerticalSelection(int anchorGlyph);
+  // Saves a selected passage to the clipping store and My Clippings. Returns the message to show.
+  const char* storeClipping(const ClippingResult& clip, const std::string& bookTitle, const std::string& author,
+                            const std::string& chapterTitle, uint32_t layoutSignature, bool& saved);
   bool lookupHorizontalAt(int x, int y);
   void openJapaneseLookup(std::string scanText, uint32_t precedingCp, int tapY, std::string bookReading,
                           std::string sentence);

@@ -41,6 +41,11 @@ class VerticalChapter {
     return index >= 0 && index < pageCount() ? &pages_[static_cast<size_t>(index)] : nullptr;
   }
   int spineIndex() const { return spineIndex_; }
+  // A glyph's range in the chapter's source text, in the coordinates clippings are saved in.
+  static uint32_t sourceStart(const VerticalGlyph& g) { return g.byteOffset >> 2; }
+  static uint32_t sourceEnd(const VerticalPage& page, const VerticalGlyph& g);
+  // The page holding a source position, or the last page.
+  int pageForSourceOffset(uint32_t offset) const;
   // True when the layout dropped text on low memory; the pages are usable but incomplete.
   bool truncated() const { return truncated_; }
   // True when the last build() was refused because the font could not measure its em (a reading

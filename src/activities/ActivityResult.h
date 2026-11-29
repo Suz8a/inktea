@@ -120,6 +120,7 @@ struct ClippingResult {
   bool memoryError = false;
   uint32_t sourceStart = UINT32_MAX;
   uint32_t sourceEnd = UINT32_MAX;
+  bool lookUp = false;  // vertical selection: look the selected text up instead of saving it
 };
 
 // A dictionary lookup retains the selected page-word range and exact byte

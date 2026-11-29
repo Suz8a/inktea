@@ -48,7 +48,7 @@ bool isBlockTag(const char* name) {
 // e-books use for ―― are missing from most Japanese fonts and absent from the rotation table, so
 // they are set as two or three bars (―), which rotate. The half-width prolonged sound mark (ｰ),
 // which some books use for ―― in headings, is set as its full-width form (ー), which rotates.
-void substituteVerticalForms(std::string& text) {
+void substituteVerticalForms(std::string& text, std::vector<uint32_t>& positions) {
   struct Substitution {
     const char* from;  // UTF-8, 3 bytes
     const char* to;
@@ -61,19 +61,31 @@ void substituteVerticalForms(std::string& text) {
   if (text.find("\xE2\xB8") == std::string::npos && text.find("\xEF\xBD\xB0") == std::string::npos) return;
   std::string out;
   out.reserve(text.size() + 6);
+  std::vector<uint32_t> kept;
+  kept.reserve(positions.size() + 4);
+  size_t index = 0;  // codepoint index in `text`
+  const auto position = [&]() { return index < positions.size() ? positions[index] : 0; };
   for (size_t i = 0; i < text.size();) {
     bool replaced = false;
     for (const auto& sub : kSubstitutions) {
       if (text.compare(i, 3, sub.from) == 0) {
         out += sub.to;
+        kept.insert(kept.end(), strlen(sub.to) / 3, position());
+        ++index;
         i += 3;
         replaced = true;
         break;
       }
     }
-    if (!replaced) out.push_back(text[i++]);
+    if (replaced) continue;
+    if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) {
+      kept.push_back(position());
+      ++index;
+    }
+    out.push_back(text[i++]);
   }
   text.swap(out);
+  positions.swap(kept);
 }
 
 bool isBoldTag(const char* name) {
@@ -82,11 +94,16 @@ bool isBoldTag(const char* name) {
 
 // Drops tag-indentation whitespace. Source newlines carry no meaning in Japanese text, and an
 // ASCII space next to a CJK character is almost always markup formatting.
-std::string normalizeWhitespace(const std::string& in) {
+std::string normalizeWhitespace(const std::string& in, std::vector<uint32_t>* positions = nullptr) {
   std::string out;
   out.reserve(in.size());
+  std::vector<uint32_t> kept;
+  if (positions) kept.reserve(positions->size());
+  size_t index = 0;  // codepoint index in `in`
   for (size_t i = 0; i < in.size(); ++i) {
     char c = in[i];
+    const bool lead = (static_cast<unsigned char>(c) & 0xC0) != 0x80;
+    const size_t at = lead ? index++ : 0;
     if (c == '\n' || c == '\r' || c == '\t') c = ' ';
     if (c == ' ') {
       if (out.empty() || out.back() == ' ') continue;
@@ -98,7 +115,9 @@ std::string normalizeWhitespace(const std::string& in) {
       if (prev >= 0x80 || next >= 0x80 || next == 0) continue;
     }
     out.push_back(c);
+    if (positions && lead) kept.push_back(at < positions->size() ? (*positions)[at] : 0);
   }
+  if (positions) positions->swap(kept);
   return out;
 }
 
@@ -118,6 +137,14 @@ struct ChapterBuilder {
   uint8_t plainStyle = 0;  // style of `plain`
   std::string rubyBase;
   std::string rtText;
+  std::vector<uint32_t> plainPositions;  // source position of each codepoint in `plain`
+  std::vector<uint32_t> rubyPositions;   // and in `rubyBase`
+  std::vector<uint32_t> incoming;        // positions of the text being appended
+  // Source positions count decoded body text as ChapterHtmlSlimParser counts it, hidden and
+  // ruby text included, so highlights mean the same characters in both layouts.
+  uint32_t sourcePosition = 0;
+  int depth = 0;
+  int excludedDepth = -1;
   std::vector<RubyRun> runs;
   uint32_t visibleOffset = 0;
   uint32_t paragraphs = 0;
@@ -139,8 +166,10 @@ struct ChapterBuilder {
   }
 
   void pushRun(std::string base, std::string ruby) {
-    base = normalizeWhitespace(base);
-    substituteVerticalForms(base);
+    std::vector<uint32_t> positions;
+    positions.swap(rubyPositions);
+    base = normalizeWhitespace(base, &positions);
+    substituteVerticalForms(base, positions);
     if (base.empty()) return;
     RubyRun run;
     run.rubyText = normalizeWhitespace(ruby);
@@ -148,6 +177,7 @@ struct ChapterBuilder {
     run.visibleTextOffset = visibleOffset;
     visibleOffset += static_cast<uint32_t>(utf8Count(base));
     run.baseText = std::move(base);
+    run.sourceCps = std::move(positions);
     runs.push_back(std::move(run));
   }
 
@@ -163,14 +193,17 @@ struct ChapterBuilder {
     if (plain.empty()) return;
     std::string text;
     text.swap(plain);
+    std::vector<uint32_t> positions;
+    positions.swap(plainPositions);
     RubyRun run;
-    text = normalizeWhitespace(text);
-    substituteVerticalForms(text);
+    text = normalizeWhitespace(text, &positions);
+    substituteVerticalForms(text, positions);
     if (text.empty()) return;
     run.style = plainStyle;
     run.visibleTextOffset = visibleOffset;
     visibleOffset += static_cast<uint32_t>(utf8Count(text));
     run.baseText = std::move(text);
+    run.sourceCps = std::move(positions);
     runs.push_back(std::move(run));
   }
 
@@ -179,6 +212,7 @@ struct ChapterBuilder {
     if (!plain.empty() && style != plainStyle) flushPlain();
     if (plain.empty()) plainStyle = style;
     plain.append(s, static_cast<size_t>(len));
+    plainPositions.insert(plainPositions.end(), incoming.begin(), incoming.end());
   }
 
   // Splits long unannotated runs so no layout call sees more than kChunkChars characters.
@@ -188,6 +222,7 @@ struct ChapterBuilder {
       pushRun(rubyBase, "");
       rubyBase.clear();
     }
+    rubyPositions.clear();
     // Strip a leading ASCII space left by markup.
     while (!runs.empty() && runs.front().baseText.empty()) runs.erase(runs.begin());
     if (runs.empty()) return;
@@ -224,7 +259,13 @@ struct ChapterBuilder {
           }
           RubyRun piece = run;
           piece.baseText = run.baseText.substr(start, end - start);
-          piece.visibleTextOffset = run.visibleTextOffset + static_cast<uint32_t>(utf8Count(run.baseText.substr(0, start)));
+          const size_t before = utf8Count(run.baseText.substr(0, start));
+          piece.visibleTextOffset = run.visibleTextOffset + static_cast<uint32_t>(before);
+          if (!run.sourceCps.empty()) {
+            const size_t from = std::min(before, run.sourceCps.size());
+            const size_t to = std::min(before + count, run.sourceCps.size());
+            piece.sourceCps.assign(run.sourceCps.begin() + from, run.sourceCps.begin() + to);
+          }
           chunk.push_back(std::move(piece));
           chunkChars += count;
           start = end;
@@ -245,6 +286,12 @@ struct ChapterBuilder {
 
   static void XMLCALL startElement(void* userData, const XML_Char* name, const XML_Char** /*atts*/) {
     auto* self = static_cast<ChapterBuilder*>(userData);
+    if (tagIs(name, "body")) self->sourcePosition = 0;
+    if (self->excludedDepth < 0 && (tagIs(name, "head") || tagIs(name, "style") || tagIs(name, "script") ||
+                                    tagIs(name, "title") || tagIs(name, "rp"))) {
+      self->excludedDepth = self->depth;
+    }
+    ++self->depth;
     if (self->skipDepth > 0) {
       ++self->skipDepth;
       return;
@@ -280,6 +327,7 @@ struct ChapterBuilder {
 
   static void XMLCALL endElement(void* userData, const XML_Char* name) {
     auto* self = static_cast<ChapterBuilder*>(userData);
+    if (--self->depth == self->excludedDepth) self->excludedDepth = -1;
     if (self->skipDepth > 0) {
       --self->skipDepth;
       return;
@@ -319,25 +367,56 @@ struct ChapterBuilder {
       rtText.append(s, static_cast<size_t>(len));
     } else if (inRuby) {
       rubyBase.append(s, static_cast<size_t>(len));
+      rubyPositions.insert(rubyPositions.end(), incoming.begin(), incoming.end());
     } else {
       appendPlain(s, len);
     }
   }
 
+  // Counts the text's source positions, then lays it out.
+  void characters(const char* s, const int len) {
+    incoming.clear();
+    for (int i = 0; i < len; ++i) {
+      if ((static_cast<unsigned char>(s[i]) & 0xC0) == 0x80) continue;
+      incoming.push_back(sourcePosition);
+      if (excludedDepth < 0) ++sourcePosition;
+    }
+    text(s, len);
+  }
+
   static void XMLCALL characterData(void* userData, const XML_Char* s, const int len) {
-    static_cast<ChapterBuilder*>(userData)->text(s, len);
+    static_cast<ChapterBuilder*>(userData)->characters(s, len);
   }
 
   static void XMLCALL defaultHandler(void* userData, const XML_Char* s, const int len) {
     if (len >= 3 && s[0] == '&' && s[len - 1] == ';') {
+      auto* self = static_cast<ChapterBuilder*>(userData);
       if (const char* value = lookupHtmlEntity(s, static_cast<size_t>(len))) {
-        static_cast<ChapterBuilder*>(userData)->text(value, static_cast<int>(strlen(value)));
+        self->characters(value, static_cast<int>(strlen(value)));
+      } else if (self->excludedDepth < 0) {
+        self->sourcePosition += static_cast<uint32_t>(len);  // shown as written horizontally
       }
     }
   }
 };
 
 }  // namespace
+
+uint32_t VerticalChapter::sourceEnd(const VerticalPage& page, const VerticalGlyph& g) {
+  uint32_t length = 1;
+  if (g.renderKind == VerticalGlyph::RotatedRun || g.renderKind == VerticalGlyph::UprightRun) {
+    length = static_cast<uint32_t>(std::max<size_t>(1, ChapterBuilder::utf8Count(page.glyphTextStr(g))));
+  }
+  return sourceStart(g) + length;
+}
+
+int VerticalChapter::pageForSourceOffset(const uint32_t offset) const {
+  for (int i = 0; i < pageCount(); ++i) {
+    const VerticalPage& candidate = pages_[static_cast<size_t>(i)];
+    if (!candidate.glyphs.empty() && sourceEnd(candidate, candidate.glyphs.back()) > offset) return i;
+  }
+  return std::max(0, pageCount() - 1);
+}
 
 bool VerticalChapter::build(const std::shared_ptr<Epub>& epub, const int spineIndex, GfxRenderer& renderer,
                             const Options& options) {
