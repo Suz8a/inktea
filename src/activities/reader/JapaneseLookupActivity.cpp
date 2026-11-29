@@ -24,6 +24,10 @@ namespace {
 
 constexpr int kPad = 12;
 constexpr int kBorder = 2;
+// Rounded corners and no solid black areas: large black fills ghost on e-ink.
+constexpr int kPanelRadius = 18;
+constexpr int kButtonRadius = 14;
+constexpr int kActiveBarH = 4;
 constexpr int kMaxDepth = 6;
 constexpr int kMaxKanjiPages = 4;
 constexpr int kScanChars = WordLookup::MAX_CONJUGATION_CHARS + 4;
@@ -603,19 +607,21 @@ void JapaneseLookupActivity::drawTabs() {
     const int index = firstTab_ + slot;
     const PanelRect rect{left + slot * tabW, top, tabW, kTabH};
     tabRects_[static_cast<size_t>(index)] = rect;
+    // The open tab is marked by bold text over a short bar.
+    const auto style = index == active ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
     std::string label = tabs_[static_cast<size_t>(index)].label;
     std::string shown = label;
-    while (!label.empty() && renderer.getTextWidthScaled(fontId_, shown.c_str(), kChipScale) > tabW - 10) {
+    while (!label.empty() && renderer.getTextWidthScaled(fontId_, shown.c_str(), kChipScale, style) > tabW - 16) {
       utf8RemoveLastChar(label);
       shown = label + "\xE2\x80\xA6";
     }
+    const int textW = renderer.getTextWidthScaled(fontId_, shown.c_str(), kChipScale, style);
+    renderer.drawTextScaled(fontId_, rect.x + (tabW - textW) / 2, textY, shown.c_str(), kChipScale, true, style);
     if (index == active) {
-      renderer.fillRect(rect.x, rect.y, rect.width, rect.height, true);
-    } else {
-      renderer.drawRect(rect.x, rect.y, rect.width, rect.height, true);
+      const int barW = std::min(tabW - 8, textW + 16);
+      renderer.fillRoundedRect(rect.x + (tabW - barW) / 2, rect.y + kTabH - kActiveBarH - 1, barW, kActiveBarH,
+                               kActiveBarH / 2, Color::Black);
     }
-    const int textW = renderer.getTextWidthScaled(fontId_, shown.c_str(), kChipScale);
-    renderer.drawTextScaled(fontId_, rect.x + (tabW - textW) / 2, textY, shown.c_str(), kChipScale, index != active);
   }
   if (overflow) {
     if (firstTab_ > 0) renderer.drawTextScaled(fontId_, panel_.x + 8, textY, "\xE2\x80\xB9", kChipScale, true);
@@ -623,7 +629,7 @@ void JapaneseLookupActivity::drawTabs() {
       renderer.drawTextScaled(fontId_, closeRect_.x - kTabArrowW + 6, textY, "\xE2\x80\xBA", kChipScale, true);
     }
   }
-  renderer.fillRect(panel_.x, top + kTabH, panel_.width, 2, true);
+  renderer.drawLine(panel_.x + kPad, top + kTabH, panel_.x + panel_.width - kPad, top + kTabH, true);
 }
 
 void JapaneseLookupActivity::drawFooter() {
@@ -644,16 +650,22 @@ void JapaneseLookupActivity::drawFooter() {
   saveRect_ = {};
   if (context_.canSave) {
     saveRect_ = {panel_.x + panel_.width - kPad - kSaveW, top + 3, kSaveW, kFooterH - 8};
-    if (saved_) {
-      renderer.fillRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, true);
-    } else {
-      renderer.drawRoundedRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, 2, 6, true);
-    }
+    // Saved is a thin outline with a check mark; still to save is a heavier button.
+    renderer.drawRoundedRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, saved_ ? 1 : 2, kButtonRadius,
+                             true);
     const char* label = saved_ ? tr(STR_JP_WORD_SAVED) : tr(STR_JP_SAVE_WORD);
-    const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label, EpdFontFamily::BOLD);
-    renderer.drawText(UI_10_FONT_ID, saveRect_.x + (kSaveW - labelW) / 2,
-                      saveRect_.y + (saveRect_.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2, label, !saved_,
-                      EpdFontFamily::BOLD);
+    const auto style = saved_ ? EpdFontFamily::REGULAR : EpdFontFamily::BOLD;
+    const int checkW = saved_ ? 22 : 0;
+    const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label, style);
+    const int labelX = saveRect_.x + (kSaveW - labelW - checkW) / 2 + checkW;
+    if (saved_) {
+      const int checkX = labelX - checkW;
+      const int midY = saveRect_.y + saveRect_.height / 2;
+      renderer.drawLine(checkX, midY, checkX + 5, midY + 5, 2, true);
+      renderer.drawLine(checkX + 5, midY + 5, checkX + 14, midY - 6, 2, true);
+    }
+    renderer.drawText(UI_10_FONT_ID, labelX,
+                      saveRect_.y + (saveRect_.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2, label, true, style);
   }
   // A message about saving, else the entry's place within its tab.
   char position[16] = "";
@@ -1048,8 +1060,8 @@ void JapaneseLookupActivity::loop() {
 void JapaneseLookupActivity::render(RenderLock&&) {
   if (!laidOutPanel_) layoutPanel();
   runs_.clear();
-  renderer.fillRect(panel_.x, panel_.y, panel_.width, panel_.height, false);
-  renderer.drawRect(panel_.x, panel_.y, panel_.width, panel_.height, kBorder, true);
+  renderer.fillRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, kPanelRadius, Color::White);
+  renderer.drawRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, kBorder, kPanelRadius, true);
   const int left = panel_.x + kPad;
   const int lineH = renderer.getLineHeight(fontId_);
 
