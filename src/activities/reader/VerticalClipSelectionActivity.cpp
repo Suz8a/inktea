@@ -16,7 +16,9 @@
 
 namespace {
 constexpr int kToolbarH = 56;
-}
+constexpr int kOutlineRadius = 8;
+constexpr int kToolbarRadius = 14;
+}  // namespace
 
 VerticalClipSelectionActivity::VerticalClipSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                              const VerticalChapter& chapter, const uint16_t spineIndex,
@@ -254,6 +256,39 @@ void VerticalClipSelectionActivity::loop() {
   }
 }
 
+// One rounded outline around the selected characters of each column. Filled blocks would ghost
+// on e-ink.
+void VerticalClipSelectionActivity::drawSelection(const VerticalPage& page) const {
+  int column = -1;
+  int left = 0, top = 0, right = 0, bottom = 0;
+  const auto outline = [&]() {
+    if (column < 0) return;
+    renderer.drawRoundedRect(left - 2, top - 2, right - left + 4, bottom - top + 4, 2, kOutlineRadius, true);
+    column = -1;
+  };
+  for (int i = 0; i < static_cast<int>(page.glyphs.size()); ++i) {
+    const Position at{viewPage_, i};
+    if (at < start_ || end_ < at) continue;
+    int x = 0, y = 0, w = 0, h = 0;
+    VerticalPageUtils::glyphRect(renderer, fontId_, page, static_cast<size_t>(i), originX_, originY_, x, y, w, h);
+    const int glyphColumn = page.glyphs[static_cast<size_t>(i)].column;
+    if (glyphColumn != column) {
+      outline();
+      column = glyphColumn;
+      left = x;
+      top = y;
+      right = x + w;
+      bottom = y + h;
+      continue;
+    }
+    left = std::min(left, x);
+    top = std::min(top, y);
+    right = std::max(right, x + w);
+    bottom = std::max(bottom, y + h);
+  }
+  outline();
+}
+
 void VerticalClipSelectionActivity::render(RenderLock&&) {
   const VerticalPage* page = chapter_.page(viewPage_);
   if (!page) return;
@@ -262,20 +297,12 @@ void VerticalClipSelectionActivity::render(RenderLock&&) {
   VerticalTextBlock block(*page);
   block.render(renderer, fontId_, fontId_, originX_, originY_, ReaderUtils::readerForegroundBlack());
   VerticalPageUtils::drawSavedHighlights(renderer, fontId_, *page, spineIndex_, originX_, originY_);
-  if (hasSelection_) {
-    for (int i = 0; i < static_cast<int>(page->glyphs.size()); ++i) {
-      const Position at{viewPage_, i};
-      if (at < start_ || end_ < at) continue;
-      int x = 0, y = 0, w = 0, h = 0;
-      VerticalPageUtils::glyphRect(renderer, fontId_, *page, static_cast<size_t>(i), originX_, originY_, x, y, w, h);
-      renderer.invertRect(x, y, w, h);
-    }
-  }
+  if (hasSelection_) drawSelection(*page);
 
   int x = 0, y = 0, width = 0, height = 0;
   toolbarRect(x, y, width, height);
-  renderer.fillRect(x, y, width, height, false);
-  renderer.drawRect(x, y, width, height, 2, true);
+  renderer.fillRoundedRect(x, y, width, height, kToolbarRadius, Color::White);
+  renderer.drawRoundedRect(x, y, width, height, 2, kToolbarRadius, true);
   const char* labels[] = {tr(STR_HIGHLIGHT), tr(STR_LOOKUP_SHORT), tr(STR_CANCEL)};
   const int cell = width / 3;
   const int textY = y + (height - renderer.getLineHeight(UI_12_FONT_ID)) / 2;

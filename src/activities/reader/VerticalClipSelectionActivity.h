@@ -6,6 +6,7 @@
 #include "../Activity.h"
 
 class VerticalChapter;
+struct VerticalPage;
 
 // Selects a passage on vertical pages to highlight. A tap moves the nearer end of the selection,
 // swipes turn pages (as vertical reading does), and a toolbar saves, looks up or cancels. With
@@ -50,5 +51,6 @@ class VerticalClipSelectionActivity final : public Activity {
   void moveEnd(int characters, int columns);
   void finishWith(bool lookUp);
   void cancel();
+  void drawSelection(const VerticalPage& page) const;
   void toolbarRect(int& x, int& y, int& width, int& height) const;
 };
