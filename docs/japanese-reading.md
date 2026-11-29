@@ -142,8 +142,9 @@ Keep all dictionaries in `/dictionaries/` (not `/.dictionaries/`), so both looku
     the page (`Jitendex 1/3`).
 - **Tabs** along the top of the panel jump between dictionaries (and the kanji pages); **×** closes
   it. **Save word** adds the entry to Japanese Study Words with the sentence you tapped it in.
-- **In the panel:** swipe left/right for the next or previous page, swipe up/down (or tap the
-  right/left half) to scroll a long entry, and **tap a Japanese word inside the entry** to look it
+- **In the panel:** swipe left or right on the panel for the next or previous dictionary tab (with one
+  tab it steps through entries), swipe up/down (or tap the
+  right/left half) to scroll a long entry and move on to the next one, and **tap a Japanese word inside the entry** to look it
   up in a panel stacked on top (dots in the footer count the stack). **Back** returns to the
   previous panel; a tap outside the panel or **Confirm** closes them all.
 - In English, Spanish and other books, a tap opens CrossInk's StarDict definition for the tapped

@@ -4,7 +4,7 @@
 
 - Read Japanese books in vertical columns (tategaki) with furigana, using Matcha Reader's vertical layout engine. **Settings > Reader > Vertical Japanese** opens right-to-left Japanese books vertically by default (Always and Never are also available); **Furigana** and **Furigana Size** control the readings. X4 Pro.
 - Tap a word once to look it up (**Settings > Controls > Tap Word to Look Up**). Japanese books use Matcha's Yomitan-converted dictionaries in `/dictionaries/jp/` (vocabulary, names, grammar, kanji) with conjugations undone; other languages, such as English and Spanish, use CrossInk's StarDict dictionaries. Taps between words and swipes still turn pages.
-- Japanese lookup panel: one tab per dictionary, a close button, and **Save word** (hold Confirm on button boards).
+- Japanese lookup panel: one tab per dictionary (swipe left or right to change tab), a close button, and **Save word** (hold Confirm on button boards).
 - **Japanese Study Words** (reader menu and Settings > Reader): saved words with their sentence and book, and **Export for Anki**, which writes `Japanese Study Words.txt` to the card. English and Spanish lookups are unchanged.
 - Highlight text in vertical Japanese books: long-press a character, tap where the passage ends, then **Highlight** or **Look Up**. Highlights show in both vertical and horizontal reading. Percentage, bookmark and highlight jumps now work within a vertical chapter.
 - **Reading Insights** in Reading Stats has Overview, Books and Japanese tabs and a page per book: streaks, time by language, per-book progress, daily time and likely finish, series and authors, Japanese characters per hour, lookups and study words. Needs a clock. Layout ideas come from the KOReader Reading Insights plugin.

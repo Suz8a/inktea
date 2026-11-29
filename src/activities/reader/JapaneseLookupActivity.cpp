@@ -947,6 +947,25 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
 }
 
 void JapaneseLookupActivity::loop() {
+  // A sideways swipe on the panel moves between dictionary tabs, which are small to tap; with a single
+  // tab it steps through the entries. Checked before Back: a rightward swipe starting in the left
+  // quarter of the screen is also the system's back gesture, which stays available outside the panel.
+  MappedInputManager::SwipeDir sideways = MappedInputManager::SwipeDir::None;
+  int startX = 0, startY = 0, endX = 0, endY = 0;
+  if (mappedInput.wasSwipeWithPoints(sideways, startX, startY, endX, endY) &&
+      (sideways == MappedInputManager::SwipeDir::Left || sideways == MappedInputManager::SwipeDir::Right) &&
+      startX >= panel_.x && startX < panel_.x + panel_.width && startY >= panel_.y &&
+      startY < panel_.y + panel_.height) {
+    const int step = sideways == MappedInputManager::SwipeDir::Left ? 1 : -1;
+    mappedInput.suppressNextBackRelease();
+    if (tabs_.size() > 1) {
+      showTab(tabOf(entryIndex_) + step);
+    } else if (entryIndex_ + step >= 0 && entryIndex_ + step < static_cast<int>(entries_.size())) {
+      showEntry(entryIndex_ + step, 0);
+    }
+    return;
+  }
+
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     DictUtils::cancelAndFinish(*this);
     return;
@@ -978,14 +997,6 @@ void JapaneseLookupActivity::loop() {
   };
 
   const auto swipe = mappedInput.wasSwipe();
-  if (swipe == MappedInputManager::SwipeDir::Left) {
-    if (entryIndex_ + 1 < entryCount) showEntry(entryIndex_ + 1, 0);
-    return;
-  }
-  if (swipe == MappedInputManager::SwipeDir::Right) {
-    if (entryIndex_ > 0) showEntry(entryIndex_ - 1, 0);
-    return;
-  }
   if (swipe == MappedInputManager::SwipeDir::Up) {
     forward();
     return;
