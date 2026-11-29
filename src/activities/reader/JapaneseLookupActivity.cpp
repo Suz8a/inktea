@@ -39,8 +39,13 @@ constexpr int kPitchRoom = 4;
 constexpr int kTabH = 40;
 constexpr int kMinTabW = 72;
 constexpr int kTabArrowW = 22;
-constexpr int kFooterH = 40;
-constexpr int kSaveW = 132;
+constexpr int kFooterH = 28;
+// The Save button beside the headword, and the bookmark drawn in it.
+constexpr int kSaveW = 52;
+constexpr int kSaveH = 48;
+constexpr int kBookmarkW = 20;
+constexpr int kBookmarkH = 28;
+constexpr int kBookmarkNotch = 8;
 constexpr unsigned long kSaveHoldMs = 700;
 constexpr char kEntrySep[] = "\n\n---\n";
 constexpr char kOpenLenticular[] = "\xE3\x80\x90";   // 【
@@ -647,26 +652,6 @@ void JapaneseLookupActivity::drawFooter() {
     // Stacked lookups: one dot per panel underneath.
     for (int d = 0; d < depth_; ++d) renderer.fillRect(left + 24 + d * 8, top + kFooterH / 2 - 2, 4, 4, true);
   }
-  saveRect_ = {};
-  if (context_.canSave) {
-    saveRect_ = {panel_.x + panel_.width - kPad - kSaveW, top + 3, kSaveW, kFooterH - 8};
-    // Saved is a thin outline with a check mark; still to save is a heavier button.
-    renderer.drawRoundedRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, saved_ ? 1 : 2, kButtonRadius,
-                             true);
-    const char* label = saved_ ? tr(STR_JP_WORD_SAVED) : tr(STR_JP_SAVE_WORD);
-    const auto style = saved_ ? EpdFontFamily::REGULAR : EpdFontFamily::BOLD;
-    const int checkW = saved_ ? 22 : 0;
-    const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label, style);
-    const int labelX = saveRect_.x + (kSaveW - labelW - checkW) / 2 + checkW;
-    if (saved_) {
-      const int checkX = labelX - checkW;
-      const int midY = saveRect_.y + saveRect_.height / 2;
-      renderer.drawLine(checkX, midY, checkX + 5, midY + 5, 2, true);
-      renderer.drawLine(checkX + 5, midY + 5, checkX + 14, midY - 6, 2, true);
-    }
-    renderer.drawText(UI_10_FONT_ID, labelX,
-                      saveRect_.y + (saveRect_.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2, label, true, style);
-  }
   // A message about saving, else the entry's place within its tab.
   char position[16] = "";
   if (!tabs_.empty()) {
@@ -674,7 +659,7 @@ void JapaneseLookupActivity::drawFooter() {
     if (tab.count > 1) snprintf(position, sizeof(position), "%d/%d", entryIndex_ - tab.first + 1, tab.count);
   }
   const int centreLeft = left + 24 + kMaxDepth * 8;
-  const int centreRight = context_.canSave ? saveRect_.x - 8 : panel_.x + panel_.width - kPad;
+  const int centreRight = panel_.x + panel_.width - kPad;
   const std::string shown = renderer.truncatedText(SMALL_FONT_ID, notice_.empty() ? position : notice_.c_str(),
                                                    std::max(1, centreRight - centreLeft));
   const int shownW = renderer.getTextWidth(SMALL_FONT_ID, shown.c_str());
@@ -843,14 +828,50 @@ void JapaneseLookupActivity::drawReading(const std::string& reading, const int p
   }
 }
 
+// A bookmark: an outline with a plus while the word can be saved, solid with a check once it is.
+void JapaneseLookupActivity::drawSaveButton() {
+  renderer.drawRoundedRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, saved_ ? 1 : 2, kButtonRadius,
+                           true);
+  const int x0 = saveRect_.x + (saveRect_.width - kBookmarkW) / 2;
+  const int y0 = saveRect_.y + (saveRect_.height - kBookmarkH) / 2;
+  const int x1 = x0 + kBookmarkW;
+  const int y1 = y0 + kBookmarkH;
+  const int midX = x0 + kBookmarkW / 2;
+  const int midY = y0 + (kBookmarkH - kBookmarkNotch) / 2;
+  if (saved_) {
+    const int xs[] = {x0, x1, x1, midX, x0};
+    const int ys[] = {y0, y0, y1, y1 - kBookmarkNotch, y1};
+    renderer.fillPolygon(xs, ys, 5, true);
+    renderer.drawLine(midX - 6, midY, midX - 2, midY + 4, 2, false);
+    renderer.drawLine(midX - 2, midY + 4, midX + 5, midY - 4, 2, false);
+    return;
+  }
+  renderer.fillRect(x0, y0, kBookmarkW, 2, true);
+  renderer.fillRect(x0, y0, 2, kBookmarkH, true);
+  renderer.fillRect(x1 - 2, y0, 2, kBookmarkH, true);
+  renderer.drawLine(x0, y1 - 1, midX, y1 - kBookmarkNotch - 1, 2, true);
+  renderer.drawLine(midX, y1 - kBookmarkNotch - 1, x1 - 1, y1 - 1, 2, true);
+  renderer.fillRect(midX - 5, midY - 1, 10, 2, true);
+  renderer.fillRect(midX - 1, midY - 5, 2, 10, true);
+}
+
 int JapaneseLookupActivity::drawHeader(const Entry& entry) {
   const int left = panel_.x + kPad;
   int y = panel_.y + kBorder + kTabH + 8;
   const int lineH = renderer.getLineHeight(fontId_);
+  saveRect_ = {};
+  if (context_.canSave) {
+    saveRect_ = {panel_.x + panel_.width - kPad - kSaveW, y - 2, kSaveW, kSaveH};
+    drawSaveButton();
+  }
+  // The headword's text stops short of the button.
+  const int textRight = context_.canSave ? saveRect_.x - 8 : panel_.x + panel_.width - kPad;
   if (!entry.reading.empty() && entry.reading != entry.headword) {
     if (entry.kanji) {
       // On and kun readings, separated by an ideographic space in the converted entry.
-      renderer.drawTextScaled(fontId_, left, y, entry.reading.c_str(), kReadingScale, true);
+      const std::string readings =
+          renderer.truncatedText(fontId_, entry.reading.c_str(), (textRight - left) * 256 / kReadingScale);
+      renderer.drawTextScaled(fontId_, left, y, readings.c_str(), kReadingScale, true);
     } else {
       drawReading(entry.reading, entry.pitch, left, y);
     }
@@ -861,10 +882,15 @@ int JapaneseLookupActivity::drawHeader(const Entry& entry) {
     const int hw = renderer.getTextWidth(fontId_, entry.headword.c_str(), EpdFontFamily::BOLD);
     std::string from = "\xE2\x86\x90 ";  // ←
     from += entry.surface;
-    renderer.drawTextScaled(fontId_, left + hw + kPad, y + lineH * (256 - kSmallScale) / 256 / 2, from.c_str(),
-                            kSmallScale, true);
+    const int fromX = left + hw + kPad;
+    if (fromX < textRight) {
+      from = renderer.truncatedText(fontId_, from.c_str(), (textRight - fromX) * 256 / kSmallScale);
+      renderer.drawTextScaled(fontId_, fromX, y + lineH * (256 - kSmallScale) / 256 / 2, from.c_str(), kSmallScale,
+                              true);
+    }
   }
   y += lineH + 4;
+  if (context_.canSave) y = std::max(y, saveRect_.y + saveRect_.height + 4);
   renderer.drawLine(left, y, panel_.x + panel_.width - kPad, y, true);
   return y + 6;
 }
@@ -1030,7 +1056,9 @@ void JapaneseLookupActivity::loop() {
       showTab(tabOf(entryIndex_) + (x < panel_.x + panel_.width / 2 ? -1 : 1));
       return;
     }
-    if (context_.canSave && y >= panel_.y + panel_.height - kFooterH && x >= saveRect_.x - 8) {
+    // A little slack around the Save button.
+    if (context_.canSave && x >= saveRect_.x - 6 && x < saveRect_.x + saveRect_.width + 6 && y >= saveRect_.y &&
+        y < saveRect_.y + saveRect_.height + 6) {
       saveWord();
       return;
     }

@@ -138,6 +138,7 @@ class JapaneseLookupActivity final : public Activity {
   void layoutEntry();
   void wrapText(const std::string& text, int width, uint16_t scale, Line::Kind kind, int indent);
   int drawHeader(const Entry& entry);
+  void drawSaveButton();
   void drawReading(const std::string& reading, int pitch, int x, int y);
   void showEntry(int index, int screen);
   bool lookUpTappedText(int x, int y);
