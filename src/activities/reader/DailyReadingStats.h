@@ -23,6 +23,11 @@ bool pruneSyncedMonths(const ReadingStatsDate& today);
 // Seconds for one day, including accepted seconds not yet checkpointed to SD.
 bool secondsFor(uint32_t day, uint32_t& seconds);
 
+// Seconds for every day of the month holding anyDay, loading that month once and
+// including accepted seconds not yet checkpointed. stored is false when neither
+// SD nor RAM holds the month (never recorded, or pruned after a sync).
+bool monthSeconds(uint32_t anyDay, uint32_t (&seconds)[31], bool& stored);
+
 // Today plus a 7-calendar-day average. Days without reading count as zero.
 struct Summary {
   bool hasToday = false;

@@ -61,6 +61,10 @@ struct GlobalReadingStats {
   void recordReadingSpan(const ReadingStatsDateTime& localStart, uint32_t seconds);
   uint16_t currentReadingStreak(const ReadingStatsDate* today) const;
   uint16_t displayLongestReadingStreak() const;
+  // The reading calendar and best streak as shown to the user: this device's
+  // history merged with the server streak calendar when one is cached.
+  void displayHistory(uint32_t& anchorDay, std::array<uint8_t, READING_HISTORY_BYTES>& bits,
+                      uint16_t& longestStreak) const;
 
   // Separate server calendar; never included in loadForUpload() or nearby exports.
   static bool saveServerStreak(const GlobalReadingStats& streak);

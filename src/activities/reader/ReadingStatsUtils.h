@@ -54,6 +54,9 @@ void recordReadingSpanIntoBuckets(std::array<uint32_t, READING_TIME_BUCKET_COUNT
                                   std::array<uint32_t, READING_DAY_OF_WEEK_COUNT>& dayOfWeekSeconds,
                                   const ReadingStatsDateTime& localStart, uint32_t seconds);
 void markReadingHistoryDay(uint32_t& anchorDay, std::array<uint8_t, READING_HISTORY_BYTES>& bits, uint32_t dayIndex);
+// True when the bounded history bitmap marks this day as read.
+bool readingHistoryHasDay(uint32_t anchorDay, const std::array<uint8_t, READING_HISTORY_BYTES>& bits,
+                          uint32_t dayIndex);
 void recordReadingSpanIntoHistory(uint32_t& anchorDay, std::array<uint8_t, READING_HISTORY_BYTES>& bits,
                                   const ReadingStatsDateTime& localStart, uint32_t seconds);
 void mergeReadingHistory(uint32_t& targetAnchorDay, std::array<uint8_t, READING_HISTORY_BYTES>& targetBits,

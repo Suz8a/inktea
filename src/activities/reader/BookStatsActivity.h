@@ -8,9 +8,10 @@
 #include "BookReadingStats.h"
 #include "BookStatsView.h"
 #include "GlobalReadingStats.h"
+#include "ReadingInsights.h"
 
 class BookStatsActivity final : public Activity {
-  enum class Page : uint8_t { PerBook, ThisDevice, AllDevices, EditDates };
+  enum class Page : uint8_t { PerBook, ThisDevice, AllDevices, Insights, EditDates };
 
   std::string bookTitle;
   std::string bookCachePath;
@@ -20,6 +21,7 @@ class BookStatsActivity final : public Activity {
   GlobalReadingStats globalStats;
   GlobalReadingStats allDevicesStats;
   DailyReadingStats::Summary dailySummary;
+  ReadingInsights insights;
   bool showAllDevicesStats = false;
   bool returnToHomeOnExit = false;
   float progressPercent = -1.0f;
@@ -54,6 +56,8 @@ class BookStatsActivity final : public Activity {
   void exitStatsActivity();
   bool showPreviousStatsPage();
   bool showNextStatsPage();
+  int pageIndex() const;
+  int pageCount() const { return showAllDevicesStats ? 4 : 3; }
   bool selectEditFieldFromTouchTarget(int touchTarget);
   // "This Device" totals sync from here; needs a configured sync account.
   bool canSyncReadingStats() const;

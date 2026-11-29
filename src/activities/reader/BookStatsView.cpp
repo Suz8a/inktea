@@ -556,6 +556,178 @@ void drawDateAdjustButton(const GfxRenderer& renderer, const int x, const int y,
       bitmap, freeink::ui::BitmapMode::Center,
       [&renderer](const int16_t px, const int16_t py) { renderer.drawPixel(px, py, true); });
 }
+// Vertical bars with the value above and the category below each one.
+template <typename ValueFn, typename LabelFn>
+void drawColumnChart(const GfxRenderer& renderer, const int x, const int y, const int w, const int barH,
+                     const int count, const uint32_t maxValue, const int highlight, ValueFn value, LabelFn label) {
+  const int lineH = renderer.getLineHeight(SMALL_FONT_ID);
+  const int stride = w / count;
+  const int barW = std::max(4, stride * 2 / 3);
+  const int left = x + (w - stride * count) / 2;
+  for (int i = 0; i < count; ++i) {
+    const int slotX = left + i * stride;
+    const int barX = slotX + (stride - barW) / 2;
+    const int baseY = y + lineH + barH;
+    char text[16];
+    char name[12];
+    uint32_t amount = 0;
+    const bool known = value(i, amount, text, sizeof(text));
+    label(i, name, sizeof(name));
+    const int filled = known && amount > 0 ? std::max(2, static_cast<int>(uint64_t(std::min(amount, maxValue)) * barH /
+                                                                          std::max<uint32_t>(1, maxValue)))
+                                           : 0;
+    if (!known) {
+      renderer.drawRect(barX, y + lineH, barW, barH);
+    } else if (filled > 0) {
+      renderer.fillRect(barX, baseY - filled, barW, filled);
+    } else {
+      renderer.drawLine(barX, baseY - 1, barX + barW - 1, baseY - 1);
+    }
+    // Labels use the whole slot; drawCenteredLabel insets its width by 8.
+    drawCenteredLabel(renderer, SMALL_FONT_ID, slotX - 4, stride + 8, baseY - filled - lineH, text);
+    drawCenteredLabel(renderer, SMALL_FONT_ID, slotX - 4, stride + 8, baseY + 4, name, i == highlight);
+  }
+}
+
+void drawReadingInsightsCards(const GfxRenderer& renderer, const int x, int y, const int w, const int availableH,
+                              const ReadingInsights& insights, const StatsLayout& layout) {
+  constexpr int pad = 6;
+  constexpr int innerX = 10;
+  constexpr int minBarH = 24;
+  constexpr int maxStride = 16;
+  constexpr int minStride = 10;
+  const int titleH = layout.sectionTitleH;
+  const int lineH = renderer.getLineHeight(SMALL_FONT_ID);
+  const int cellH = renderer.getLineHeight(UI_12_FONT_ID) + 4 + lineH;
+
+  const int weekFixed = titleH + pad + lineH + 4 + lineH + 8;
+  const int streakH = titleH + cellH + 12;
+  const int monthFixed = titleH + pad + lineH + 4 + lineH + lineH + pad;
+  const int heatFixed = titleH + pad + lineH + pad;
+  const int fixed = weekFixed + streakH + monthFixed + heatFixed + layout.cardGap * 3;
+  const int stride = std::max(minStride, std::min({maxStride, (w - innerX * 2) / ReadingInsights::HEAT_WEEKS,
+                                                   (availableH - fixed - minBarH * 2) / 7}));
+  const int barH = std::max(minBarH, (availableH - fixed - stride * 7) / 2);
+  char title[64];
+
+  // Last 7 days.
+  const int weekH = weekFixed + barH;
+  char average[16] = "-";
+  if (insights.dailyOk) formatDailyDuration(insights.sevenDayAverageSeconds, average, sizeof(average));
+  snprintf(title, sizeof(title), tr(STR_INSIGHTS_LAST_7_DAYS_FORMAT), average);
+  drawSectionCard(renderer, x, y, w, weekH, title, layout);
+  const uint32_t firstDay = insights.today - (ReadingInsights::RECENT_DAYS - 1);
+  const uint32_t maxDay = *std::max_element(std::begin(insights.daySeconds), std::end(insights.daySeconds));
+  drawColumnChart(
+      renderer, x + innerX, y + titleH + pad, w - innerX * 2, barH, ReadingInsights::RECENT_DAYS, maxDay,
+      ReadingInsights::RECENT_DAYS - 1,
+      [&](const int i, uint32_t& amount, char* text, const size_t len) {
+        amount = insights.daySeconds[i];
+        if (!insights.dailyOk) {
+          snprintf(text, len, "-");
+          return false;
+        }
+        if (amount == 0) {
+          snprintf(text, len, "0m");
+        } else {
+          formatCompactReadingDuration(amount, text, len);
+        }
+        return true;
+      },
+      [&](const int i, char* name, const size_t len) {
+        ReadingStatsDate date;
+        snprintf(name, len, "%s",
+                 readingStatsDateFromDayIndex(firstDay + i, date)
+                     ? I18N.get(DAY_LABELS[readingStatsDayOfWeekIndex(date)])
+                     : "-");
+      });
+  // A dot marks days read with no time on this device (read on another one).
+  const int dayStride = (w - innerX * 2) / ReadingInsights::RECENT_DAYS;
+  const int dayLeft = x + innerX + (w - innerX * 2 - dayStride * ReadingInsights::RECENT_DAYS) / 2;
+  for (int i = 0; i < ReadingInsights::RECENT_DAYS; ++i) {
+    if (!(insights.dayReadMask & (1u << i)) || insights.daySeconds[i] > 0) continue;
+    renderer.fillRect(dayLeft + i * dayStride + dayStride / 2 - 2, y + weekH - 7, 4, 4);
+  }
+  y += weekH + layout.cardGap;
+
+  // Streaks.
+  drawSectionCard(renderer, x, y, w, streakH, tr(STR_INSIGHTS_STREAKS), layout);
+  const uint16_t streaks[] = {insights.dayStreak, insights.bestDayStreak, insights.weekStreak, insights.bestWeekStreak};
+  constexpr StrId streakLabels[] = {StrId::STR_INSIGHTS_DAY_STREAK, StrId::STR_INSIGHTS_BEST_DAYS,
+                                    StrId::STR_INSIGHTS_WEEK_STREAK, StrId::STR_INSIGHTS_BEST_WEEKS};
+  const int cellW = w / 4;
+  for (int i = 0; i < 4; ++i) {
+    char value[8];
+    snprintf(value, sizeof(value), "%u", static_cast<unsigned>(streaks[i]));
+    drawStatCell(renderer, x + i * cellW, cellW, y + titleH, streakH - titleH, value, I18N.get(streakLabels[i]));
+  }
+  y += streakH + layout.cardGap;
+
+  // Days read per month.
+  const int monthH = monthFixed + barH;
+  drawSectionCard(renderer, x, y, w, monthH, tr(STR_INSIGHTS_DAYS_PER_MONTH), layout);
+  drawColumnChart(
+      renderer, x + innerX, y + titleH + pad, w - innerX * 2, barH, ReadingInsights::MONTHS, 31,
+      ReadingInsights::MONTHS - 1,
+      [&](const int i, uint32_t& amount, char* text, const size_t len) {
+        amount = insights.monthDaysRead[i];
+        if (!(insights.monthKnownMask & (1u << i))) {
+          snprintf(text, len, "-");
+          return false;
+        }
+        snprintf(text, len, "%lu", static_cast<unsigned long>(amount));
+        return true;
+      },
+      [&](const int i, char* name, const size_t len) {
+        formatReadingStatsMonthToken(ReadingStatsDate{2000, insights.monthNumber[i], 1}, name, len);
+      });
+  char thisMonth[16] = "-";
+  char lastMonth[16] = "-";
+  if (insights.dailyOk) {
+    formatDailyDuration(insights.thisMonthSeconds, thisMonth, sizeof(thisMonth));
+    if (insights.lastMonthKnown) formatDailyDuration(insights.lastMonthSeconds, lastMonth, sizeof(lastMonth));
+  }
+  snprintf(title, sizeof(title), tr(STR_INSIGHTS_MONTH_TIME_FORMAT), thisMonth, lastMonth);
+  drawCenteredLabel(renderer, SMALL_FONT_ID, x, w, y + monthH - lineH - pad, title);
+  y += monthH + layout.cardGap;
+
+  // Heatmap of days read.
+  const int heatH = heatFixed + stride * 7;
+  if (insights.hasAnyHistory) {
+    snprintf(title, sizeof(title), tr(STR_INSIGHTS_HEATMAP_FORMAT), static_cast<unsigned>(insights.heatReadDays),
+             static_cast<unsigned>(insights.heatElapsedDays));
+  } else {
+    snprintf(title, sizeof(title), "%s", tr(STR_INSIGHTS_NO_DATA));
+  }
+  drawSectionCard(renderer, x, y, w, heatH, title, layout);
+  const int cell = stride - 3;
+  const int gridX = x + (w - (stride * ReadingInsights::HEAT_WEEKS - 3)) / 2;
+  const int gridY = y + titleH + pad + lineH;
+  int labelEnd = 0;
+  for (int week = 0; week < ReadingInsights::HEAT_WEEKS; ++week) {
+    const int columnX = gridX + week * stride;
+    for (int day = 0; day < 7; ++day) {
+      const int index = week * 7 + day;
+      ReadingStatsDate date;
+      if (readingStatsDateFromDayIndex(insights.heatFirstDay + index, date) && date.day == 1 && columnX >= labelEnd &&
+          index < insights.heatElapsedDays) {
+        char month[8];
+        formatReadingStatsMonthToken(date, month, sizeof(month));
+        renderer.drawText(SMALL_FONT_ID, columnX, gridY - lineH, month);
+        labelEnd = columnX + renderer.getTextWidth(SMALL_FONT_ID, month) + 4;
+      }
+      if (index >= insights.heatElapsedDays) continue;
+      const int cellY = gridY + day * stride;
+      if (insights.heatRead(index)) {
+        renderer.fillRect(columnX, cellY, cell, cell);
+      } else {
+        renderer.drawRect(columnX, cellY, cell, cell);
+      }
+      if (index == insights.heatElapsedDays - 1) renderer.drawRect(columnX - 2, cellY - 2, cell + 4, cell + 4);
+    }
+  }
+}
+
 }  // namespace
 
 void renderPerBookStatsPage(GfxRenderer& renderer, const MappedInputManager* mappedInput, const std::string& bookTitle,
@@ -721,6 +893,38 @@ void renderGlobalStatsPage(GfxRenderer& renderer, const MappedInputManager* mapp
     const auto labels =
         mappedInput->mapLabels(mappedInput->withBackArrow(tr(STR_EXIT)), showSyncAction ? tr(STR_SYNC) : "",
                                mappedInput->withBackArrow(tr(STR_BACK)), showMoreButton ? tr(STR_MORE) : "");
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, true);
+  }
+}
+
+void renderReadingInsightsPage(GfxRenderer& renderer, const MappedInputManager* mappedInput,
+                               const ReadingInsights& insights, const bool showButtonHints) {
+  renderer.clearScreen();
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto layout = measuredStatsLayout(renderer, kCompactLayout, true);
+  drawStatsHeader(renderer, mappedInput, tr(STR_READING_INSIGHTS), showButtonHints);
+  const auto safe = statsSafeArea(renderer, showButtonHints);
+  const int cardX = safe.x + metrics.contentSidePadding;
+  const int cardW = safe.width - metrics.contentSidePadding * 2;
+  const int headerHeight = statsHeaderHeight(metrics, layout, mappedInput);
+  const auto header = UITheme::getHeaderRect(renderer, headerHeight, safe);
+  int y = header.y + header.height + layout.topGap;
+  const int contentH = statsAvailableHeight(renderer, showButtonHints) - headerHeight - layout.topGap -
+                       (showButtonHints ? kPageIndicatorClearance : 0);
+
+  if (!insights.hasDate) {
+    drawSectionCard(renderer, cardX, y, cardW, layout.globalCardH, tr(STR_READING_INSIGHTS), layout);
+    drawCenteredLabel(renderer, UI_10_FONT_ID, cardX, cardW,
+                      y + layout.sectionTitleH +
+                          (layout.globalCardH - layout.sectionTitleH - renderer.getLineHeight(UI_10_FONT_ID)) / 2,
+                      tr(STR_INSIGHTS_NEEDS_CLOCK));
+  } else {
+    drawReadingInsightsCards(renderer, cardX, y, cardW, contentH, insights, layout);
+  }
+
+  if (showButtonHints && mappedInput) {
+    const auto labels = mappedInput->mapLabels(mappedInput->withBackArrow(tr(STR_EXIT)), "",
+                                               mappedInput->withBackArrow(tr(STR_BACK)), "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, true);
   }
 }

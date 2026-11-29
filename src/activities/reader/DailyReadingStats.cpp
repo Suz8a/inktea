@@ -535,6 +535,24 @@ bool secondsFor(uint32_t day, uint32_t& seconds) {
   return true;
 }
 
+bool monthSeconds(uint32_t anyDay, uint32_t (&seconds)[31], bool& stored) {
+  std::fill(std::begin(seconds), std::end(seconds), 0u);
+  stored = false;
+  uint32_t first;
+  uint8_t count;
+  if (!prepareDirectory() || !monthFor(anyDay, first, count) || !migrateMonth(first, count)) return false;
+  Month month;
+  if (!loadMonth(first, count, month)) return false;
+  stored = month.slot >= 0;
+  for (uint8_t i = 0; i < count; ++i) seconds[i] = month.days[i].seconds;
+  for (const auto& c : cache) {
+    if (c.day == UINT32_MAX || c.day < first || c.day - first >= count) continue;
+    seconds[c.day - first] = c.counter.seconds;
+    stored = true;
+  }
+  return true;
+}
+
 Summary summarize(uint32_t today) {
   constexpr uint32_t days = 7;
   Summary summary;

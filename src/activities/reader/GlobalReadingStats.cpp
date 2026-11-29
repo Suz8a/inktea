@@ -555,6 +555,19 @@ uint16_t GlobalReadingStats::displayLongestReadingStreak() const {
                   computeReadingHistoryLongestStreak(readingHistoryAnchorDay, readingHistoryBits));
 }
 
+void GlobalReadingStats::displayHistory(uint32_t& anchorDay, std::array<uint8_t, READING_HISTORY_BYTES>& bits,
+                                        uint16_t& longestStreak) const {
+  anchorDay = readingHistoryAnchorDay;
+  bits = readingHistoryBits;
+  longestStreak = longestReadingStreak;
+  GlobalReadingStats server;
+  if (!loadServerStreak(server)) return;
+  mergeReadingHistory(server.readingHistoryAnchorDay, server.readingHistoryBits, anchorDay, bits);
+  anchorDay = server.readingHistoryAnchorDay;
+  bits = server.readingHistoryBits;
+  longestStreak = std::max(longestStreak, server.longestReadingStreak);
+}
+
 bool GlobalReadingStats::saveServerStreak(const GlobalReadingStats& streak) {
   SyncFiles::Writer writer(serverStreakPath().c_str());
   constexpr uint8_t version = 1;
