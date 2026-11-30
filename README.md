@@ -173,6 +173,23 @@ See [Testing and Debugging](./docs/development/testing-debugging.md) for serial 
 
 ---
 
+## License
+
+The CrossInk source code and the code ported from
+[Matcha Reader](https://github.com/eszter007/matcha-reader) use the [MIT License](LICENSE).
+Third-party code, fonts, icons and data keep their own licenses; see [`licenses/`](licenses),
+the license files next to the bundled assets, and the `freeink-sdk` submodule.
+
+A compiled firmware file includes [wolfSSL](https://github.com/wolfSSL/wolfssl) (GPL), so a
+firmware binary you distribute is covered by [GPLv3](licenses/GPL-3.0.txt) as a whole. Share it
+only together with the matching source code (including the `freeink-sdk` revision, the patch
+scripts in `scripts/` and the downloaded libraries) and the third-party notices. Some libraries
+use the [LGPL](licenses/LGPL-2.1.txt).
+
+Dictionaries are not part of this project and are not covered by these licenses.
+
+---
+
 ## Notice on Contributions
 
 This repository does not accept pull requests. Feature requests may be opened in [discussions](https://github.com/uxjulia/CrossInk/discussions), but major features requiring ongoing support should be directed upstream to [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader).
