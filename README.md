@@ -10,9 +10,8 @@ changes.
 This is not an official CrossInk, CrossPoint or Matcha Reader release. Please don't send inktea
 problems to those projects. The firmware still calls itself CrossInk on screen.
 
-> **Updates:** the built-in update check still points to the official CrossInk releases.
-> Installing an update from the reader can replace inktea with CrossInk and remove the features
-> below.
+> **Updates:** the reader checks
+> [inktea's releases](https://github.com/Suz8a/inktea/releases) for new firmware, not CrossInk's.
 
 ## What inktea adds
 
@@ -107,6 +106,25 @@ The build patches the `freeink-sdk` submodule (see `scripts/patch_freeink_text_a
 shows the submodule as modified afterwards.
 
 To try it on a computer, build `pio run -e x4-pro-simulator` ([Simulator](docs/simulator.md)).
+
+## Publishing an update
+
+The reader's update check reads the latest release of this repository. To publish one:
+
+1. Pick a version higher than the one installed, such as `2.1.1`. Local builds are `2.1.0` until
+   `version` in `platformio.ini` changes.
+2. Build with that version:
+
+   ```bash
+   CROSSINK_RELEASE_VERSION=2.1.1 pio run -e x4-pro
+   ```
+
+3. Copy `.pio/build/x4-pro/firmware.bin` and name the copy `firmware-x4-pro.bin`.
+4. Create a GitHub release tagged `v2.1.1` and attach that file. Don't mark it as a draft or
+   pre-release, or the reader won't find it.
+5. Include the source, license texts and notices described under [License](#license).
+
+The repository must be public for the reader to see its releases.
 
 ## Fonts and dictionaries
 

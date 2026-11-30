@@ -11,6 +11,10 @@
 - Fix reading time, sessions and pages not being counted while reading vertically.
 - `tools/dict_convert/convert_jmdict.py` converts Yomitan dictionaries to the device format. See [Japanese reading and tap lookup](docs/japanese-reading.md).
 
+### Changed
+
+- The update check and the release notes link use inktea's releases (`Suz8a/inktea`) instead of CrossInk's.
+
 ### Fixed
 
 - Remove the grain left on the page background by anti-aliased text on the X4 Pro. Smoothed pages turn with the ordinary fast update and then get the gray step, without the whole-screen settle update; **Settings > Reader > Font Options > One-Pass Text Smoothing** brings back the single update.
