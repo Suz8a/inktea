@@ -17,6 +17,7 @@
 
 ### Changed
 
+- The boot screen and the default sleep screen show the inktea logo (an ink drop with a tea leaf) in place of CrossInk's.
 - The update check and the release notes link use inktea's releases (`Suz8a/inktea`) instead of CrossInk's.
 
 ### Fixed

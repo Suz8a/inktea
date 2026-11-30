@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="800" viewBox="0 0 480 800">
+<!-- inktea boot and sleep art, drawn black on white; the dark sleep screen inverts it.
+     After editing, run: python3 scripts/gen_boot_logo.py -->
+<rect width="480" height="800" fill="#fff"/>
+<g id="emblem">
+<path fill="#000" stroke="#000" stroke-width="10" stroke-linejoin="round" d="M240 210 C262 262 324 328 324 392 C324 440 286 478 240 478 C194 478 156 440 156 392 C156 328 218 262 240 210 Z"/>
+<path fill="#fff" d="M240 324 C266 344 284 371 284 397 C284 423 264 440 240 440 C216 440 196 423 196 397 C196 371 214 344 240 324 Z"/>
+<path fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" d="M240 348 V440 M240 378 L222 362 M240 378 L258 362 M240 408 L218 390 M240 408 L262 390"/>
+<path fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" d="M240 440 V453"/>
+</g>
+<g id="wordmark" transform="translate(94.5 590)" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+<path d="M0 -50 V0"/>
+<path fill="#000" stroke="none" d="M0 -84 C3 -78 8 -73 8 -68 C8 -63.5 4.5 -60 0 -60 C-4.5 -60 -8 -63.5 -8 -68 C-8 -73 -3 -78 0 -84 Z"/>
+<path d="M24 -50 V0 M24 -32 C24 -44 32 -50 42 -50 C54 -50 60 -42 60 -30 V0"/>
+<path d="M84 -74 V0 M116 -50 L86 -22 M96 -31 L118 0"/>
+<path d="M148 -68 V-14 C148 -4 154 0 164 0 M140 -50 H164"/>
+<path d="M189 -25 H231 C231 -40 222 -50 210 -50 C197 -50 188 -39 188 -25 C188 -10 198 0 211 0 C219 0 225 -3 229 -8"/>
+<path d="M291 -25 C291 -39 283 -50 272 -50 C261 -50 253 -39 253 -25 C253 -11 261 0 272 0 C283 0 291 -11 291 -25 M291 -50 V0"/>
+</g>
+</svg>
