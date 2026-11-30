@@ -1,184 +1,148 @@
-> **This is a personal fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)** with a focus on improved fonts and minimal reading stats.
+# inktea
 
-### Supported Devices
+A personal e-reader firmware for the **Xteink X4 Pro**, for reading in Japanese, English and
+Spanish. It is [CrossInk](https://github.com/uxjulia/crossink) (itself a fork of
+[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)) with vertical
+Japanese reading and tap lookup brought over from
+[Matcha Reader](https://github.com/eszter007/matcha-reader), plus new study, statistics and e-ink
+changes.
 
-- Xteink X3
-- Xteink X4
-- Xteink X4 Pro
-- Xteink X4 Classic
-- Seeed Studio Sticky
-- EEGO Reader A4
-- BOOX Picco
+This is not an official CrossInk, CrossPoint or Matcha Reader release. Please don't send inktea
+problems to those projects. The firmware still calls itself CrossInk on screen.
 
-> **Fusion build:** this branch adds Matcha Reader's vertical Japanese text with furigana and
-> one-tap dictionary lookup (Japanese Yomitan dictionaries, StarDict for English, Spanish and
-> other languages) for the Xteink X4 Pro. See [Japanese reading and tap lookup](docs/japanese-reading.md).
+> **Updates:** the built-in update check still points to the official CrossInk releases.
+> Installing an update from the reader can replace inktea with CrossInk and remove the features
+> below.
 
-## What's different in this fork
+## What inktea adds
 
-My goal with this fork was to maintain the core Crosspoint firmware while integrating my preferred typography and some lightweight reading statistics. I’ve focused on keeping the underlying system stable while layering in a few "nice-to-have" features and UI refinements along the way.
+### Vertical Japanese
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="./docs/images/bitter-small-15-margin.jpg" alt="Font: Bitter, Size: 12 pt, Margin: 15" /><br/>
-      <em>Font: Bitter, Size: 12 pt, Margin: 15</em>
-    </td>
-    <td align="center">
-      <img src="./docs/images/reading-stats.jpg" alt="Reading Stats with custom front button mapping shown" /><br/>
-      <em>Reading Stats with custom front button mapping shown</em>
-    </td>
-  </tr>
-</table>
+- Vertical columns (tategaki), right to left, with furigana from the book.
+- **Vertical Japanese** setting: automatic for right-to-left books, always or never.
+- Furigana on/off and furigana size.
+- Kinsoku line-breaking rules, rotated punctuation, small kana placement and sideways Latin text.
+- Two- and three-em dashes and the half-width long-vowel mark drawn correctly in vertical columns.
+- Long-press highlighting, with **Highlight** and **Look Up**. Highlights also show in horizontal
+  reading.
+- Percentage, bookmark and highlight jumps inside a vertical chapter.
 
-### Highlights
+### Tap a word to look it up
 
-- Editable SD language files with persistent caching. See [language setup and translation instructions](docs/languages.md).
-- New reader fonts: Lexend Deca and Bitter.
-- Music notation and selected supplemental Unicode glyph support to be able to render Project Hail Mary accurately.
-- Added a custom `Minimal` theme and sleep screen option for the minimalists out there.
-- Added a custom `Dashboard` theme and sleep screen option for reading stats enthusiasts.
-- Reader font sizes: 10 to 16 pt built in on Xteink X3/X4. X4 Classic, X4 Pro, Sticky, and EEGO A4 use scalable fonts with 1 pt steps from 8 to 22 pt.
-- Added ~~strikethrough~~ support.
-- Made <u>underlines</u> thicker for better visibility.
-- Added support for `<hr>` section breaks.
-- Added support for "redaction" style rendering.
-- Added improved support for tables with simple markup.
-- Added ability to add bookmarks.
-- Added ability to remap front buttons that only applies in the reader.
-- Added Focus Reading and Guide Dots as optional reader modes.
-- Added Force Paragraph Indents for books that render as one giant wall of text.
-- Added ability to pin a sleep image as a favorite. The favorited image will always be displayed when your sleep settings are set to `Custom` or `Cover + Custom` (when no cover is available).
-- Added more in-reader control remapping options for side buttons, short power button clicks, and long-press menu actions, and more.
-- Added ability to mark a book as finished from the in-book menu. A pop-up will also display once 99% of the book is reached. This status allows tracking of total books read.
-- Added ability to move finished books to "Read" folder.
-- In-book menu to quickly adjust reader options without having to exit the book.
-- Reading stats: total books read, total reading time, number of sessions, pages turned, average session time, pages turned per minute. You can also set your reading stats as your sleep screen.
-- All-time reading stats [syncing](./docs/reading-stats-sync.md) between two CrossInk devices.
-- Reading [progress sync](./docs/nearby-position-sync.md) between two CrossInk devices.
-- Added customizable Auto Page Turn Interval (anything between 5-120 seconds).
-- A Library screen that lists every book on the SD card, with search, sorting, and a list or cover grid view for recently opened books.
-- To view a more detailed list for each version, visit the [releases](https://github.com/uxjulia/CrossInk/releases) page to read release notes.
+- One tap on a word opens its definition. Page turns by tap and swipe still work between words.
+- **Japanese:** a panel in the style of Yomitan-based readers, with conjugations undone, readings,
+  pitch accent (if the dictionary has it), tags, senses, examples and kanji pages.
+- One tab per dictionary, changed by tapping a tab or swiping across the panel.
+- Look up a word inside an entry in a second panel on top.
+- Grammar dictionaries you provide in Yomitan format.
+- Choose which Japanese dictionaries appear and in what order.
+- Dictionary font setting, with a fallback font for missing characters.
+- **English, Spanish and other languages:** the same tap opens CrossInk's StarDict lookup.
 
----
+### Study words
 
-### Reader Fonts
+- Save a word from the panel with the bookmark button beside it, together with its sentence and book.
+- Browse and remove saved words in **Japanese Study Words**.
+- **Export for Anki** writes `Japanese Study Words.txt` to the SD card.
 
-The default fonts have been replaced with Lexend Deca and Bitter. These fonts have been chosen specifically to improve reading fluency and e-ink performance. These 'sturdier' typefaces feature uniform stroke weights and open geometries, allowing the X4/X3 to render crisp, high-contrast text with font-aliasing on while significantly reducing ghosting and artifacts.
+### Reading Insights
 
-- [Lexend Deca](https://fonts.google.com/specimen/Lexend+Deca) - A research-backed sans-serif typeface designed to improve reading fluency. Lexend was engineered based on the theory that reading issues are often a design problem (visual crowding) rather than a cognitive one.
-- [Bitter](https://fonts.google.com/specimen/Bitter) - A "contemporary" slab serif typeface for text, it is specially designed for comfortably reading on digital screens. The consistent stroke weight of Bitter helps it render particularly well on e-ink devices. The medium weight has been chosen specifically for improved rendering on the X4/X3.
+- Overview, Books and Japanese tabs, and a page for each book.
+- Streaks, time by language, progress and daily time per book, likely finish date, series and
+  authors, Japanese characters per hour, lookups and study words.
+- Needs the clock to be set. Layout ideas come from KOReader's Reading Insights plugin.
 
-The UI now uses [Inter](https://fonts.google.com/specimen/Inter) as the display font which has improved readability at smaller sizes.
+## Other changes
 
-### Music and Supplemental Glyphs
+- **Less background grain:** anti-aliased pages turn with the normal fast update followed by the
+  gray step. **Settings > Reader > Font Options > One-Pass Text Smoothing** restores the single
+  update.
+- Reading time, sessions and pages are counted in vertical books.
+- The reading font is kept after a lookup that uses a different dictionary font.
+- Vertical text keeps its spacing after lookups and setting changes.
+- E-ink friendlier lookup panel and selection, with fewer solid black areas.
 
-- Built-in reader fonts include music notation, selected Cyrillic glyphs, and the Project Hail Mary CJK fallback ranges. Additional SD-card fonts retain emoji fallback support.
+See the [changelog](CHANGELOG.md) for details.
 
----
+## Status
 
-### Font Sizes
+Only the **X4 Pro** is supported by inktea. The code for CrossInk's other readers is still in the
+repository, but these changes have not been tested on them.
 
-- Xteink X3 and X4: built-in reader font sizes are 10 pt, 12 pt, 14 pt, and 16 pt.
-- X4 Classic, X4 Pro, Sticky, and EEGO A4: Lexend Deca and Bitter are scalable, so you can pick any size from 8 pt to 22 pt in 1 pt steps.
+- Vertical reading, tap lookup and highlighting have been used on a real X4 Pro. Some of the newest
+  changes, such as swiping between dictionary tabs and the bookmark button, have only been tested in
+  the simulator.
+- The automated tests have not been run on these changes.
 
-See [SD Card Fonts](./docs/sd-card-fonts.md) for installing additional font families and size ranges.
+Known limits:
 
----
+- Vertical pages have no anti-aliasing and skip images and CSS block styling.
+- A vertical chapter is laid out each time it is opened and held in memory.
+- Vertical and horizontal page numbers differ; switching keeps your approximate place.
 
-### Reader features
+## Install
 
-Reader Options, Focus Reading, Guide Dots, Force Paragraph Indents, reading stats, and finished-book behavior are documented in [Reader Features](./docs/reader-features.md).
+Back up your SD card first. No prebuilt firmware is published here, so build it yourself.
 
-### Custom button actions
-
-CrossInk adds configurable button shortcuts.
-
-See [Controls](./docs/controls.md) for the full action list and defaults.
-
----
-
-## Tips for the best reading experience
-
-CrossInk runs on a small, low-power chip with limited memory (especially on the Xteink X3 and X4), so very large folders or complex EPUBs can be slower than they would be on a phone, tablet, or computer.
-
-- Keep folders under about 200 files. For the smoothest browsing, aim for 50-100 files per folder.
-- Having 1000+ books on the SD card is fine if they are split into smaller folders, such as by author, series, genre, or read/unread status.
-- Avoid putting every book in the SD card root. The file browser has to scan and sort the current folder before it can show it.
-- Text-first EPUBs are the best fit. Large image-heavy EPUBs, scanned books, comics, and omnibus files with thousands of sections may load slowly or fail under memory pressure.
-- As a rough target, EPUBs under 20 MB tend to work the best. Files over 50 MB may still work, but they are more likely to be slow or memory-sensitive, especially if they contain many large images.
-- If an EPUB is unusually slow, try [optimizing](./docs/webserver.md#epub-optimization) it with the built-in web optimizer (via File Transfer) before copying it to the SD card: remove unused high-resolution images, split very large omnibus files, and avoid embedding multiple full font families when possible.
-- Use a reliable SD card and leave some free space. CrossInk stores settings, reading progress, cache files, stats, and generated book data on the card.
-
----
-
-## Installation
-
-The fastest way to install CrossInk is with Inky, CrossInk's web companion app: https://inky.crossink.dev/#flash-tools. Connect your reader to your computer with a USB cable and follow the steps on the page.
-
-You can also download a `firmware-*.bin` file from the [releases page](https://github.com/uxjulia/CrossInk/releases) and flash it with the web installer or the command line.
-
-See [Installation](./docs/installation.md) for step-by-step flashing and revert instructions.
-
----
-
-## Guides & Documentation
-
-Visit [https://www.crossink.dev](https://www.crossink.dev) for user guides.
-Start with the [User Guide](./docs/user-guide.md), or see [Plugins](./docs/sd-plugins.md)
-for installing and using extensions. Plugin authors can use the separate
-[Plugin Development Guide](./docs/development/plugin-development.md).
-
----
-
-## Development quick start
-
-CrossInk uses PlatformIO for building and flashing firmware. See [Getting Started](./docs/development/getting-started.md) for prerequisites, clone setup, and validation commands.
-
-### Nix/NixOS
-
-Nix/NixOS users can enter the development shell with either `nix develop` (flakes) or `nix-shell`:
+You need [PlatformIO](https://platformio.org/) (see
+[Getting Started](docs/development/getting-started.md)).
 
 ```bash
-nix develop -f nix
-# or
-nix-shell nix
+git clone --recursive https://github.com/Suz8a/inktea.git
+cd inktea
+pio run -e x4-pro
 ```
 
-To flash a connected device, enable PlatformIO's udev rules in your NixOS configuration:
+Connect the reader by USB and flash it:
 
-```nix
-services.udev.packages = with pkgs; [ platformio-core.udev ];
+```bash
+pio run -e x4-pro -t upload
 ```
 
-After rebuilding the system configuration, reconnect the device or reload udev rules.
+You can instead copy `.pio/build/x4-pro/firmware.bin` to the SD card and use
+**SD Card Firmware Update** on the reader. To go back to CrossInk, see
+[Installation](docs/installation.md).
 
-### Build / flash / monitor
+The build patches the `freeink-sdk` submodule (see `scripts/patch_freeink_text_aa.py`), so Git
+shows the submodule as modified afterwards.
 
-Connect your device to your computer via a USB cable. Before the first build, initialize the repository's submodules (including `freeink-sdk`):
+To try it on a computer, build `pio run -e x4-pro-simulator` ([Simulator](docs/simulator.md)).
 
-```sh
-git submodule update --init --recursive
-```
+## Fonts and dictionaries
 
-Then flash the firmware using the correct environment for the device. The `default` environment is for the X3/X4 devices. The ESP32-S3 readers have their own named environments. EEGO A4 uses `eego_a4` (production) and `eego_a4-debug` (debug); see the [EEGO A4 build and hardware guide](docs/development/eego-a4-hardware.md).
+Dictionaries and Japanese fonts are **not included**.
 
-```sh
-pio run -e default --target upload
-```
+1. **Font:** the built-in reading fonts have no Japanese. Add a Japanese font to the SD card and
+   select it for your Japanese books.
+2. **Japanese dictionaries:** put them in `/dictionaries/jp/`. Convert Yomitan dictionaries with
+   `tools/dict_convert/convert_jmdict.py`.
+3. **English and Spanish:** add StarDict dictionaries under `/dictionaries/` and select one in
+   **Settings > Reader > Dictionary** or per book.
 
-If PlatformIO reports `PackageException: Can not create a symbolic link for freeink-sdk/libs/hardware/BatteryMonitor, not a directory`, the `freeink-sdk` submodule is not initialized. Run the submodule command above and retry.
+Full steps: [Japanese reading and tap lookup](docs/japanese-reading.md). Only use dictionaries you
+have the right to use.
 
-See [Testing and Debugging](./docs/development/testing-debugging.md) for serial logging, simulator checks, static analysis, and bug-report guidance.
+## Inherited from CrossInk
 
----
+Library, reading fonts, themes, bookmarks, clippings, reading statistics, button remapping, file
+transfer and more come from CrossInk. See the [User Guide](docs/user-guide.md),
+[Reader Features](docs/reader-features.md), [Controls](docs/controls.md) and
+[Dictionary](docs/dictionary.md).
+
+## Credits
+
+- [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader), by Dave Allie and
+  the CrossPoint Reader organization: the original firmware.
+- [CrossInk](https://github.com/uxjulia/crossink), by uxjulia and contributors: the base of inktea.
+- [Matcha Reader](https://github.com/eszter007/matcha-reader), by Eszter Schuffert and contributors:
+  the vertical layout engine, the Japanese dictionary engine and the dictionary converter.
 
 ## License
 
-The CrossInk source code and the code ported from
-[Matcha Reader](https://github.com/eszter007/matcha-reader) use the [MIT License](LICENSE).
-Third-party code, fonts, icons and data keep their own licenses; see [`licenses/`](licenses),
-the license files next to the bundled assets, and the `freeink-sdk` submodule.
+The source code, including the parts from CrossInk, CrossPoint and Matcha Reader, uses the
+[MIT License](LICENSE). Third-party code, fonts, icons and data keep their own licenses; see
+[`licenses/`](licenses), the license files next to the bundled assets, and the `freeink-sdk`
+submodule.
 
 A compiled firmware file includes [wolfSSL](https://github.com/wolfSSL/wolfssl) (GPL), so a
 firmware binary you distribute is covered by [GPLv3](licenses/GPL-3.0.txt) as a whole. Share it
@@ -187,15 +151,3 @@ scripts in `scripts/` and the downloaded libraries) and the third-party notices.
 use the [LGPL](licenses/LGPL-2.1.txt).
 
 Dictionaries are not part of this project and are not covered by these licenses.
-
----
-
-## Notice on Contributions
-
-This repository does not accept pull requests. Feature requests may be opened in [discussions](https://github.com/uxjulia/CrossInk/discussions), but major features requiring ongoing support should be directed upstream to [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader).
-
----
-
-If you'd like to show some love and support ongoing development, please consider supporting me on Ko-fi.
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Q5Q01M6S7)
