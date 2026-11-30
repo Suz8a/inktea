@@ -1,4 +1,6 @@
-## [Unreleased] - CrossInk × Matcha fusion
+## [2.1.1] - 2026-11-30
+
+First inktea release: CrossInk with Matcha Reader's Japanese reading and dictionary lookup, for the Xteink X4 Pro.
 
 ### Added
 
