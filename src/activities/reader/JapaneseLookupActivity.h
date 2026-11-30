@@ -3,6 +3,7 @@
 #include <WordLookup.h>
 
 #include <array>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -118,6 +119,9 @@ class JapaneseLookupActivity final : public Activity {
   Drag drag_{};
   bool noticePending_ = false;  // a notice is still refreshing; finish before drawing again
   bool panelShown_ = false;
+  // The page under a notice, put back once the notice is on screen: the panel may not cover it.
+  std::unique_ptr<uint8_t[]> noticeBackdrop_;
+  PanelRect noticeRect_{};
 
   JapaneseLookupContext context_;
   std::vector<Tab> tabs_;
@@ -151,6 +155,7 @@ class JapaneseLookupActivity final : public Activity {
   int bodyTop_ = 0;
   int bodyBottom_ = 0;
   bool laidOutPanel_ = false;
+  bool inheritedPanel_ = false;  // placed by the panel underneath
   int laidOutEntry_ = -1;
   // Layouts of entries shown before, so going back to a tab does not break its lines again. Capped
   // by count and by total lines (their text sits in internal RAM), and dropped when the panel closes
@@ -175,6 +180,8 @@ class JapaneseLookupActivity final : public Activity {
   void forgetLayouts();
   bool hasLayout(int entry) const;
   void markWord();
+  size_t matchedMarks() const;
+  void fitPanelAroundWord();
   void showNotice(const char* message);
   void finishNotice();
   void wrapText(const std::string& text, int width, uint16_t scale, Line::Kind kind, int indent);

@@ -50,6 +50,7 @@ constexpr int kBookmarkNotch = 8;
 constexpr unsigned long kSaveHoldMs = 700;
 // Sideways movement that makes a touch on the panel a slide. A tap rolls less than this.
 constexpr int kSlideMinPx = 30;
+constexpr int kPanelMargin = 8;
 constexpr char kEntrySep[] = "\n\n---\n";
 constexpr char kOpenLenticular[] = "\xE3\x80\x90";   // 【
 constexpr char kCloseLenticular[] = "\xE3\x80\x91";  // 】
@@ -378,19 +379,20 @@ void JapaneseLookupActivity::onEnter() {
   entries_.clear();
   entryIndex_ = 0;
   screen_ = 0;
-  laidOutPanel_ = false;
+  laidOutPanel_ = inheritedPanel_;
   forgetLayouts();
   drag_ = {};
   panelShown_ = false;
   {
     // Loading the font and searching take a while: say so, in the place the panel will cover.
     RenderLock lock(*this);
-    layoutPanel();
+    if (!laidOutPanel_) layoutPanel();
     showNotice(tr(STR_JP_LOOKING_UP));
   }
   activateFont();
   if (DictIndex::isAvailable()) {
     lookUp();
+    fitPanelAroundWord();
     updateSaved();
   } else {
     LOG_INF("JPL", "No Japanese dictionary at %s", DictIndex::vocabIdxPath());
@@ -684,12 +686,11 @@ void JapaneseLookupActivity::layoutPanel() {
   const int screenH = renderer.getScreenHeight();
   int insetTop = 0, insetRight = 0, insetBottom = 0, insetLeft = 0;
   renderer.getOrientedViewableTRBL(&insetTop, &insetRight, &insetBottom, &insetLeft);
-  const int margin = 8;
-  panel_.x = insetLeft + margin;
-  panel_.width = screenW - insetLeft - insetRight - 2 * margin;
+  panel_.x = insetLeft + kPanelMargin;
+  panel_.width = screenW - insetLeft - insetRight - 2 * kPanelMargin;
   panel_.height = (screenH - insetTop - insetBottom) * 3 / 5;
   // The panel takes the half of the screen away from the tapped word, so the word stays visible.
-  panel_.y = tapY_ > screenH / 2 ? insetTop + margin : screenH - insetBottom - margin - panel_.height;
+  panel_.y = tapY_ > screenH / 2 ? insetTop + kPanelMargin : screenH - insetBottom - kPanelMargin - panel_.height;
   laidOutPanel_ = true;
 }
 
@@ -842,12 +843,41 @@ bool JapaneseLookupActivity::hasLayout(const int entry) const {
   return std::any_of(keptLayouts_.begin(), keptLayouts_.end(), [entry](const Layout& l) { return l.entry == entry; });
 }
 
-// The light-gray marker of saved highlights, over the word as far as it shows on the page.
-void JapaneseLookupActivity::markWord() {
+// How many of the page marks belong to the word that was found.
+size_t JapaneseLookupActivity::matchedMarks() const {
   size_t chars = 0;
   const auto* p = reinterpret_cast<const unsigned char*>(matchedText_.c_str());
   while (utf8NextCodepoint(&p)) ++chars;
-  for (size_t i = 0; i < std::min(chars, context_.marks.size()); ++i) {
+  return std::min(chars, context_.marks.size());
+}
+
+// A word near the middle of the screen can run under either half: move the panel to the roomier
+// side of the word and shorten it to fit, unless that would leave it too small to read.
+void JapaneseLookupActivity::fitPanelAroundWord() {
+  const size_t count = matchedMarks();
+  if (count == 0) return;
+  int top = renderer.getScreenHeight();
+  int bottom = 0;
+  for (size_t i = 0; i < count; ++i) {
+    top = std::min<int>(top, context_.marks[i].y);
+    bottom = std::max<int>(bottom, context_.marks[i].y + context_.marks[i].height);
+  }
+  if (bottom <= panel_.y || top >= panel_.y + panel_.height) return;
+  int insetTop = 0, insetRight = 0, insetBottom = 0, insetLeft = 0;
+  renderer.getOrientedViewableTRBL(&insetTop, &insetRight, &insetBottom, &insetLeft);
+  const int first = insetTop + kPanelMargin;
+  const int last = renderer.getScreenHeight() - insetBottom - kPanelMargin;
+  const int above = top - kPanelMargin - first;
+  const int below = last - bottom - kPanelMargin;
+  const int room = std::max(above, below);
+  if (room < renderer.getScreenHeight() / 3) return;
+  panel_.height = std::min(panel_.height, room);
+  panel_.y = above >= below ? first : last - panel_.height;
+}
+
+// The light-gray marker of saved highlights, over the word as far as it shows on the page.
+void JapaneseLookupActivity::markWord() {
+  for (size_t i = 0; i < matchedMarks(); ++i) {
     const JapaneseCharMark& mark = context_.marks[i];
     const int right = std::min<int>(mark.x + mark.width, renderer.getScreenWidth());
     const int bottom = std::min<int>(mark.y + mark.height, renderer.getScreenHeight());
@@ -868,6 +898,14 @@ void JapaneseLookupActivity::showNotice(const char* message) {
   const int height = textH + 2 * kPad;
   const int x = panel_.x + (panel_.width - width) / 2;
   const int y = panel_.y + (panel_.height - height) / 2;
+  noticeRect_ = {x, y, width, height};
+  const size_t bytes = renderer.getRegionByteSize(x, y, width, height);
+  noticeBackdrop_ = bytes ? makeUniqueNoThrow<uint8_t[]>(bytes) : nullptr;
+  if (!noticeBackdrop_ || !renderer.copyRegionToBuffer(x, y, width, height, noticeBackdrop_.get(), bytes)) {
+    LOG_ERR("JPL", "Cannot keep the page under the notice");
+    noticeBackdrop_.reset();
+    return;
+  }
   renderer.fillRoundedRect(x, y, width, height, kPanelRadius, Color::White);
   renderer.drawRoundedRect(x, y, width, height, kBorder, kPanelRadius, true);
   renderer.drawText(UI_12_FONT_ID, x + (width - textW) / 2, y + (height - textH) / 2, message, true);
@@ -876,15 +914,23 @@ void JapaneseLookupActivity::showNotice(const char* message) {
     noticePending_ = true;
   } else {
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    finishNotice();
   }
 }
 
 // The framebuffer stays untouched while a notice refreshes; this ends that.
 void JapaneseLookupActivity::finishNotice() {
-  if (!noticePending_) return;
-  renderer.waitRefreshComplete();
-  renderer.cleanupGrayscaleWithFrameBuffer();
-  noticePending_ = false;
+  if (noticePending_) {
+    renderer.waitRefreshComplete();
+    renderer.cleanupGrayscaleWithFrameBuffer();
+    noticePending_ = false;
+  }
+  if (noticeBackdrop_) {
+    const PanelRect& r = noticeRect_;
+    renderer.copyBufferToRegion(r.x, r.y, r.width, r.height, noticeBackdrop_.get(),
+                                renderer.getRegionByteSize(r.x, r.y, r.width, r.height));
+    noticeBackdrop_.reset();
+  }
 }
 
 void JapaneseLookupActivity::drawReading(const std::string& reading, const int pitch, const int x, const int y) {
@@ -1030,6 +1076,9 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
       LOG_ERR("JPL", "OOM allocating nested lookup");
       return false;
     }
+    // The stacked panel takes this one's place, so closing it leaves nothing behind.
+    nested->panel_ = panel_;
+    nested->inheritedPanel_ = true;
     {
       // The stacked panel keeps layouts of its own; this one's are rebuilt on return.
       RenderLock lock(*this);
