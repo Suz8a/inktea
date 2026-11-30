@@ -8,11 +8,21 @@
 
 #include "../Activity.h"
 
-// What the reader knows about the looked-up word, for saving it as a study word.
+// Where one character of the page text is drawn.
+struct JapaneseCharMark {
+  int16_t x = 0;
+  int16_t y = 0;
+  int16_t width = 0;
+  int16_t height = 0;
+};
+
+// What the reader knows about the looked-up word, for saving it as a study word and marking it.
 struct JapaneseLookupContext {
   std::string sentence;
   std::string bookTitle;
   bool canSave = false;
+  // One per character of the scan text, as far as it runs on the tapped page.
+  std::vector<JapaneseCharMark> marks;
 };
 
 // Japanese word lookup in a panel over the page, in the manner of Yomitan-style readers (Hoshi):
@@ -106,6 +116,8 @@ class JapaneseLookupActivity final : public Activity {
     int lastY = 0;
   };
   Drag drag_{};
+  bool noticePending_ = false;  // a notice is still refreshing; finish before drawing again
+  bool panelShown_ = false;
 
   JapaneseLookupContext context_;
   std::vector<Tab> tabs_;
@@ -140,14 +152,15 @@ class JapaneseLookupActivity final : public Activity {
   int bodyBottom_ = 0;
   bool laidOutPanel_ = false;
   int laidOutEntry_ = -1;
-  // Layouts of entries shown before, so going back to a tab does not break its lines again. Only a
-  // few are kept: a long grammar entry takes several KB of lines.
+  // Layouts of entries shown before, so going back to a tab does not break its lines again. Capped
+  // by count and by total lines (their text sits in internal RAM), and dropped when the panel closes
+  // or stacks another on top.
   struct Layout {
     int entry = -1;
     std::vector<Line> lines;
-    std::vector<size_t> screenStarts;
   };
   static constexpr size_t kKeptLayouts = 3;
+  static constexpr size_t kKeptLines = 160;
   std::array<Layout, kKeptLayouts> keptLayouts_;
   size_t nextLayoutSlot_ = 0;
 
@@ -158,7 +171,12 @@ class JapaneseLookupActivity final : public Activity {
   void layoutPanel();
   void layoutEntry();
   void useEntryLayout();
+  void splitScreens();
   void forgetLayouts();
+  bool hasLayout(int entry) const;
+  void markWord();
+  void showNotice(const char* message);
+  void finishNotice();
   void wrapText(const std::string& text, int width, uint16_t scale, Line::Kind kind, int indent);
   int drawHeader(const Entry& entry);
   void drawSaveButton();

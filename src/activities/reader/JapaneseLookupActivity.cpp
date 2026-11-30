@@ -381,6 +381,13 @@ void JapaneseLookupActivity::onEnter() {
   laidOutPanel_ = false;
   forgetLayouts();
   drag_ = {};
+  panelShown_ = false;
+  {
+    // Loading the font and searching take a while: say so, in the place the panel will cover.
+    RenderLock lock(*this);
+    layoutPanel();
+    showNotice(tr(STR_JP_LOOKING_UP));
+  }
   activateFont();
   if (DictIndex::isAvailable()) {
     lookUp();
@@ -393,6 +400,7 @@ void JapaneseLookupActivity::onEnter() {
 }
 
 void JapaneseLookupActivity::onExit() {
+  finishNotice();  // the caller holds the render lock
   // The reader redraws its page with the reading font; a stacked parent re-activates its own font.
   if (usingDictionaryFont_) sdFontSystem.restoreReaderFont(renderer);
   if (attachedFallback_) filenameFontSystem.detach(renderer);
@@ -706,7 +714,6 @@ void JapaneseLookupActivity::wrapText(const std::string& text, const int width, 
 
 void JapaneseLookupActivity::layoutEntry() {
   lines_.clear();
-  screenStarts_.clear();
   const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
   const int width = panel_.width - 2 * kPad;
   const int numberIndent = renderer.getTextWidth(fontId_, "00.", EpdFontFamily::BOLD);
@@ -769,6 +776,11 @@ void JapaneseLookupActivity::layoutEntry() {
     }
   }
 
+  laidOutEntry_ = entryIndex_;
+}
+
+void JapaneseLookupActivity::splitScreens() {
+  screenStarts_.clear();
   // Split into screens of the body's height; a sense head never ends a screen.
   const int bodyH = std::max(1, bodyBottom_ - bodyTop_);
   screenStarts_.push_back(0);
@@ -785,7 +797,6 @@ void JapaneseLookupActivity::layoutEntry() {
     }
     used += h;
   }
-  laidOutEntry_ = entryIndex_;
 }
 
 // Makes lines_ the current entry's layout: a kept one, else a new one.
@@ -798,8 +809,17 @@ void JapaneseLookupActivity::useEntryLayout() {
     kept = {};
     break;
   }
-  if (laidOutEntry_ >= 0) {
-    keptLayouts_[nextLayoutSlot_] = {laidOutEntry_, std::move(lines_), std::move(screenStarts_)};
+  if (laidOutEntry_ >= 0 && lines_.size() <= kKeptLines) {
+    keptLayouts_[nextLayoutSlot_] = {};
+    size_t total = lines_.size();
+    for (const Layout& kept : keptLayouts_) total += kept.lines.size();
+    // Over the line budget, the oldest layouts go first.
+    for (size_t i = 1; i < kKeptLayouts && total > kKeptLines; ++i) {
+      Layout& oldest = keptLayouts_[(nextLayoutSlot_ + i) % kKeptLayouts];
+      total -= oldest.lines.size();
+      oldest = {};
+    }
+    keptLayouts_[nextLayoutSlot_] = {laidOutEntry_, std::move(lines_)};
     nextLayoutSlot_ = (nextLayoutSlot_ + 1) % kKeptLayouts;
   }
   if (wanted.entry < 0) {
@@ -807,7 +827,6 @@ void JapaneseLookupActivity::useEntryLayout() {
     return;
   }
   lines_ = std::move(wanted.lines);
-  screenStarts_ = std::move(wanted.screenStarts);
   laidOutEntry_ = entryIndex_;
 }
 
@@ -816,6 +835,56 @@ void JapaneseLookupActivity::forgetLayouts() {
   keptLayouts_ = {};
   nextLayoutSlot_ = 0;
   laidOutEntry_ = -1;
+}
+
+bool JapaneseLookupActivity::hasLayout(const int entry) const {
+  if (laidOutEntry_ == entry) return true;
+  return std::any_of(keptLayouts_.begin(), keptLayouts_.end(), [entry](const Layout& l) { return l.entry == entry; });
+}
+
+// The light-gray marker of saved highlights, over the word as far as it shows on the page.
+void JapaneseLookupActivity::markWord() {
+  size_t chars = 0;
+  const auto* p = reinterpret_cast<const unsigned char*>(matchedText_.c_str());
+  while (utf8NextCodepoint(&p)) ++chars;
+  for (size_t i = 0; i < std::min(chars, context_.marks.size()); ++i) {
+    const JapaneseCharMark& mark = context_.marks[i];
+    const int right = std::min<int>(mark.x + mark.width, renderer.getScreenWidth());
+    const int bottom = std::min<int>(mark.y + mark.height, renderer.getScreenHeight());
+    // Only the ink dots, on the same grid as saved highlights.
+    for (int y = (std::max<int>(0, mark.y) + 1) & ~1; y < bottom; y += 2) {
+      for (int x = (std::max<int>(0, mark.x) + 1) & ~1; x < right; x += 2) renderer.drawPixel(x, y);
+    }
+  }
+}
+
+// A small rounded message in the middle of the panel's place. Where the panel can refresh by
+// itself, this returns at once so the work it announces runs meanwhile. Call under RenderLock.
+void JapaneseLookupActivity::showNotice(const char* message) {
+  finishNotice();
+  const int textW = renderer.getTextWidth(UI_12_FONT_ID, message);
+  const int textH = renderer.getLineHeight(UI_12_FONT_ID);
+  const int width = textW + 4 * kPad;
+  const int height = textH + 2 * kPad;
+  const int x = panel_.x + (panel_.width - width) / 2;
+  const int y = panel_.y + (panel_.height - height) / 2;
+  renderer.fillRoundedRect(x, y, width, height, kPanelRadius, Color::White);
+  renderer.drawRoundedRect(x, y, width, height, kBorder, kPanelRadius, true);
+  renderer.drawText(UI_12_FONT_ID, x + (width - textW) / 2, y + (height - textH) / 2, message, true);
+  if (renderer.supportsAsyncRefresh()) {
+    renderer.displayBufferAsync(HalDisplay::FAST_REFRESH);
+    noticePending_ = true;
+  } else {
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  }
+}
+
+// The framebuffer stays untouched while a notice refreshes; this ends that.
+void JapaneseLookupActivity::finishNotice() {
+  if (!noticePending_) return;
+  renderer.waitRefreshComplete();
+  renderer.cleanupGrayscaleWithFrameBuffer();
+  noticePending_ = false;
 }
 
 void JapaneseLookupActivity::drawReading(const std::string& reading, const int pitch, const int x, const int y) {
@@ -960,6 +1029,11 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
     if (!nested) {
       LOG_ERR("JPL", "OOM allocating nested lookup");
       return false;
+    }
+    {
+      // The stacked panel keeps layouts of its own; this one's are rebuilt on return.
+      RenderLock lock(*this);
+      forgetLayouts();
     }
     startActivityForResult(std::move(nested), [this](const ActivityResult& result) {
       const auto* option = std::get_if<OptionSelectionResult>(&result.data);
@@ -1128,6 +1202,19 @@ void JapaneseLookupActivity::loop() {
 void JapaneseLookupActivity::render(RenderLock&&) {
   if (!laidOutPanel_) layoutPanel();
   runs_.clear();
+  // A tab not shown lately has to be laid out first, which can take a second.
+  if (panelShown_ && !entries_.empty() && !hasLayout(entryIndex_)) {
+    renderer.fillRect(panel_.x + kPad, panel_.y + kBorder, panel_.width - 2 * kPad, kTabH, false);
+    renderer.ensureSdCardFontReady(fontId_, chromeText().c_str(), 0x03);
+    drawTabs();
+    showNotice(tr(STR_JP_LOADING_DICT));
+    // Measuring leaves the framebuffer alone, so it runs while the notice refreshes.
+    useEntryLayout();
+  }
+  finishNotice();
+  // Drawn once, before the first panel: it stays in the framebuffer while the panel is open.
+  if (!panelShown_) markWord();
+  panelShown_ = true;
   renderer.fillRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, kPanelRadius, Color::White);
   renderer.drawRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, kBorder, kPanelRadius, true);
   const int left = panel_.x + kPad;
@@ -1153,10 +1240,9 @@ void JapaneseLookupActivity::render(RenderLock&&) {
   renderer.ensureSdCardFontReady(fontId_, chromeText().c_str(), 0x03);
   bodyTop_ = drawHeader(entry);
   bodyBottom_ = panel_.y + panel_.height - kFooterH;
-  if (laidOutEntry_ != entryIndex_) {
-    useEntryLayout();
-    screen_ = std::clamp(screen_, 0, static_cast<int>(screenStarts_.size()) - 1);
-  }
+  useEntryLayout();
+  splitScreens();
+  screen_ = std::clamp(screen_, 0, static_cast<int>(screenStarts_.size()) - 1);
 
   // Body: this screen's lines.
   const size_t first = screenStarts_[static_cast<size_t>(screen_)];

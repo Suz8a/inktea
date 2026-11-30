@@ -132,6 +132,9 @@ Keep all dictionaries in `/dictionaries/` (not `/.dictionaries/`), so both looku
 
 **Settings > Controls > Tap Word to Look Up** (on by default).
 
+- While the panel is open the word stays marked on the page in light gray. A word that continues
+  on the next page is looked up whole. "Looking up…" or "Loading dictionary…" shows while the
+  panel is prepared.
 - **Tap once on a word.** In a Japanese book a panel opens, laid out like Yomitan-based readers
   such as Hoshi:
   - the reading, with its **pitch accent** drawn over the kana (a line over the high morae and a

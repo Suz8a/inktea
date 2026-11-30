@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "BookLoadingFeedback.h"
 #include "BookPageEstimate.h"
@@ -57,6 +58,7 @@ struct ToastRect {
 
 struct SleepSyncBook;
 
+struct JapaneseCharMark;
 class EpubReaderActivity final : public Activity {
   SleepSyncBook* sleepSyncBook = nullptr;
   PluginReaderEvents pluginEvents;
@@ -635,7 +637,7 @@ class EpubReaderActivity final : public Activity {
                             const std::string& chapterTitle, uint32_t layoutSignature, bool& saved);
   bool lookupHorizontalAt(int x, int y);
   void openJapaneseLookup(std::string scanText, uint32_t precedingCp, int tapY, std::string bookReading,
-                          std::string sentence);
+                          std::string sentence, std::vector<JapaneseCharMark> marks);
   void openWordSelect(bool framebufferContainsPage, int initialTouchX = -1, int initialTouchY = -1,
                       bool autoLookupInitialWord = false);
   std::unique_ptr<Page> reloadDictionaryLookupPage(int pageOffset = 0);

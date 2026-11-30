@@ -10302,13 +10302,14 @@ bool EpubReaderActivity::handleTapWordLookup(const int x, const int y) {
 }
 
 void EpubReaderActivity::openJapaneseLookup(std::string scanText, const uint32_t precedingCp, const int tapY,
-                                            std::string bookReading, std::string sentence) {
+                                            std::string bookReading, std::string sentence,
+                                            std::vector<JapaneseCharMark> marks) {
   // The Dictionary Font settings in effect for this book (its own choice, else the global one).
   const BookReaderSettingsData bookSettings = loadBookReaderSettingsFile(epub->getCachePath());
   auto lookup = makeUniqueNoThrow<JapaneseLookupActivity>(
       renderer, mappedInput, std::move(scanText), precedingCp, SETTINGS.getReaderFontId(), tapY, std::move(bookReading),
       0, bookSettings.dictionarySdFontFamilyName, bookSettings.dictionaryFontPointSize,
-      JapaneseLookupContext{std::move(sentence), epub->getTitle(), isJapaneseBook()});
+      JapaneseLookupContext{std::move(sentence), epub->getTitle(), isJapaneseBook(), std::move(marks)});
   if (!lookup) {
     LOG_ERR("JPL", "OOM allocating JapaneseLookupActivity");
     return;
@@ -10338,6 +10339,7 @@ bool EpubReaderActivity::lookupVerticalGlyph(const size_t glyph, const int y) {
   std::string scan;
   std::string reading;
   std::string sentence;
+  std::vector<JapaneseCharMark> marks;
   uint32_t preceding = 0;
   {
     RenderLock lock(*this);
@@ -10367,10 +10369,22 @@ bool EpubReaderActivity::lookupVerticalGlyph(const size_t glyph, const int y) {
         const VerticalGlyph& g = source.glyphs[i];
         if (g.paragraphIndex != paragraph) return false;
         if (VerticalParsedText::isImageMarker(g.codepoint)) return false;
+        const size_t before = scan.size();
         if (g.renderKind == VerticalGlyph::RotatedRun || g.renderKind == VerticalGlyph::UprightRun) {
           scan += source.glyphTextStr(g);
         } else {
           utf8AppendCodepoint(g.codepoint, scan);
+        }
+        // Only what is on the screen can be marked; a run's characters share its box.
+        if (&source == page) {
+          int mx = 0, my = 0, mw = 0, mh = 0;
+          VerticalPageUtils::glyphRect(renderer, SETTINGS.getReaderFontId(), source, i, verticalOriginX,
+                                       verticalOriginY, mx, my, mw, mh);
+          const auto* p = reinterpret_cast<const unsigned char*>(scan.c_str() + before);
+          while (utf8NextCodepoint(&p)) {
+            marks.push_back({static_cast<int16_t>(mx), static_cast<int16_t>(my), static_cast<int16_t>(mw),
+                             static_cast<int16_t>(mh)});
+          }
         }
         ++count;
       }
@@ -10409,7 +10423,7 @@ bool EpubReaderActivity::lookupVerticalGlyph(const size_t glyph, const int y) {
     sentence = JapaneseSentence::extract(paragraph, hitByte);
   }
   if (!JapaneseLookupActivity::startsWithJapanese(scan)) return false;
-  openJapaneseLookup(std::move(scan), preceding, y, std::move(reading), std::move(sentence));
+  openJapaneseLookup(std::move(scan), preceding, y, std::move(reading), std::move(sentence), std::move(marks));
   return true;
 }
 
@@ -10439,6 +10453,8 @@ bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
     int chars = 0;
     std::string pageText;
     size_t hitByte = 0;
+    std::vector<JapaneseCharMark> marks;
+    bool marking = true;  // false while reading on into the next page
   } hit{renderer, x, y, layout.marginLeft, layout.marginTop};
 
   struct Visitor {
@@ -10455,7 +10471,25 @@ bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
           const char* text = block->visibleWordText(i);
           context.scan += text;
           const auto* p = reinterpret_cast<const unsigned char*>(text);
-          while (utf8NextCodepoint(&p)) ++context.chars;
+          int length = 0;
+          while (utf8NextCodepoint(&p)) ++length;
+          context.chars += length;
+          if (!context.marking || length == 0) continue;
+          // Where each character of the word sits, for marking the word that is found.
+          const int bodyFontId = SETTINGS.getReaderFontId();
+          const PageWordGeometry geometry = pageWordGeometry(context.renderer, bodyFontId, line, *block, i);
+          const auto band = ClippingHighlightGeometry::lineBand(
+              context.marginTop + line.yPos - block->getBlockStyle().ruledTextOffset,
+              SETTINGS.ruledLines && line.lineHeight ? line.lineHeight
+                                                     : block->maxLineHeight(context.renderer, bodyFontId),
+              line.lineHeight, SETTINGS.lineHeightPercent);
+          const int left = context.marginLeft + line.xPos + geometry.xOffset;
+          for (int k = 0; k < length; ++k) {
+            const int charLeft = left + geometry.width * k / length;
+            const int charRight = left + geometry.width * (k + 1) / length;
+            context.marks.push_back({static_cast<int16_t>(charLeft), static_cast<int16_t>(band.y),
+                                     static_cast<int16_t>(charRight - charLeft), static_cast<int16_t>(band.height)});
+          }
         }
         if (context.chars >= kLookupScanChars) context.done = true;
       };
@@ -10489,6 +10523,18 @@ bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
   };
   page->forEachTextLine(&Visitor::visit, &hit);
   if (hit.wordIndex < 0 || hit.word.empty()) return false;
+  // A Japanese word near the foot of the page may finish on the next one.
+  std::unique_ptr<Page> nextPage;
+  if (!hit.done && isJapaneseBook()) {
+    {
+      RenderLock lock(*this);
+      if (section) nextPage = section->loadPage(section->currentPage + 1);
+    }
+    if (nextPage) {
+      hit.marking = false;
+      nextPage->forEachTextLine(&Visitor::visit, &hit);
+    }
+  }
 
   if (isJapaneseBook() && JapaneseLookupActivity::startsWithJapanese(hit.scan)) {
     uint32_t preceding = 0;
@@ -10498,7 +10544,9 @@ bool EpubReaderActivity::lookupHorizontalAt(const int x, const int y) {
       while (uint32_t cp = utf8NextCodepoint(&p)) preceding = cp;
     }
     page.reset();
-    openJapaneseLookup(std::move(hit.scan), preceding, y, "", JapaneseSentence::extract(hit.pageText, hit.hitByte));
+    nextPage.reset();
+    openJapaneseLookup(std::move(hit.scan), preceding, y, "", JapaneseSentence::extract(hit.pageText, hit.hitByte),
+                       std::move(hit.marks));
     return true;
   }
 
