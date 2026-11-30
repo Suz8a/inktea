@@ -101,10 +101,10 @@ bool runAbsoluteImageGrayscalePass(GfxRenderer& renderer, const Page& page, cons
   return true;
 }
 
-bool runTiledGrayscalePass(GfxRenderer& renderer, const Page& page, const int fontId, const int marginLeft,
-                           const int marginTop, const bool foregroundBlack, const bool needsTextGrayscale,
-                           const bool needsImageGrayscale, uint8_t* scratch, const size_t scratchSize,
-                           const bool asyncRefreshPending, bool* imageReplayFailed) {
+bool runTiledGrayscalePass(GfxRenderer& renderer, const GrayscaleContent& content, uint8_t* scratch,
+                           const size_t scratchSize, const bool asyncRefreshPending, bool* imageReplayFailed) {
+  const bool needsTextGrayscale = content.renderText != nullptr;
+  const bool needsImageGrayscale = content.renderImages != nullptr;
   if (imageReplayFailed) *imageReplayFailed = false;
   const auto failedImageReplay = [&]() {
     if (asyncRefreshPending) renderer.waitRefreshComplete();
@@ -127,9 +127,9 @@ bool runTiledGrayscalePass(GfxRenderer& renderer, const Page& page, const int fo
     renderer.beginStripTarget(buffer, 0, displayHeight);
     renderer.clearScreen(0x00);
     if (needsTextGrayscale) {
-      page.renderText(renderer, fontId, marginLeft, marginTop, foregroundBlack);
+      content.renderText(content.context);
     }
-    const bool ok = !needsImageGrayscale || page.renderImages(renderer, fontId, marginLeft, marginTop);
+    const bool ok = !needsImageGrayscale || content.renderImages(content.context);
     renderer.endStripTarget();
     return ok;
   };
@@ -171,7 +171,7 @@ bool runTiledGrayscalePass(GfxRenderer& renderer, const Page& page, const int fo
       renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);
       renderer.beginGrayPairTarget(lsbPlaneBuf.get(), msbPlaneBuf.get());
       renderer.clearScreen(0x00);
-      page.renderText(renderer, fontId, marginLeft, marginTop, foregroundBlack);
+      content.renderText(content.context);
       renderer.endStripTarget();
     } else
 #endif
@@ -234,9 +234,9 @@ bool runTiledGrayscalePass(GfxRenderer& renderer, const Page& page, const int fo
       renderer.beginStripTarget(scratch, y, rows);
       renderer.clearScreen(0x00);
       if (needsTextGrayscale) {
-        page.renderText(renderer, fontId, marginLeft, marginTop, foregroundBlack);
+        content.renderText(content.context);
       }
-      const bool ok = !needsImageGrayscale || page.renderImages(renderer, fontId, marginLeft, marginTop);
+      const bool ok = !needsImageGrayscale || content.renderImages(content.context);
       renderer.endStripTarget();
       if (!ok) return false;
       renderer.writeGrayscalePlaneStrip(lsbPlane, scratch, y, rows);
@@ -251,6 +251,33 @@ bool runTiledGrayscalePass(GfxRenderer& renderer, const Page& page, const int fo
   renderer.displayGrayBuffer();
   renderer.cleanupGrayscaleWithFrameBuffer();
   return true;
+}
+
+bool runTiledGrayscalePass(GfxRenderer& renderer, const Page& page, const int fontId, const int marginLeft,
+                           const int marginTop, const bool foregroundBlack, const bool needsTextGrayscale,
+                           const bool needsImageGrayscale, uint8_t* scratch, const size_t scratchSize,
+                           const bool asyncRefreshPending, bool* imageReplayFailed) {
+  struct PageContent {
+    GfxRenderer& renderer;
+    const Page& page;
+    int fontId, marginLeft, marginTop;
+    bool foregroundBlack;
+  } const source{renderer, page, fontId, marginLeft, marginTop, foregroundBlack};
+  GrayscaleContent content;
+  content.context = &source;
+  if (needsTextGrayscale) {
+    content.renderText = [](const void* context) {
+      const auto& c = *static_cast<const PageContent*>(context);
+      c.page.renderText(c.renderer, c.fontId, c.marginLeft, c.marginTop, c.foregroundBlack);
+    };
+  }
+  if (needsImageGrayscale) {
+    content.renderImages = [](const void* context) {
+      const auto& c = *static_cast<const PageContent*>(context);
+      return c.page.renderImages(c.renderer, c.fontId, c.marginLeft, c.marginTop);
+    };
+  }
+  return runTiledGrayscalePass(renderer, content, scratch, scratchSize, asyncRefreshPending, imageReplayFailed);
 }
 
 }  // namespace EpubGrayscale

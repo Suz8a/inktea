@@ -26,6 +26,7 @@
 #include "DailyReadingStats.h"
 #include "DeferredGrayscale.h"
 #include "EndOfBookOptions.h"
+#include "EpubGrayscale.h"
 #include "EpubLinkReturnState.h"
 #include "EpubReaderMenuModel.h"
 #include "FootnoteLinkTargets.h"
@@ -612,6 +613,7 @@ class EpubReaderActivity final : public Activity {
   bool useVerticalText() const;
   void renderVerticalPage(int marginLeft, int marginTop, int marginRight, uint16_t viewportWidth,
                           uint16_t viewportHeight);
+  bool displaySmoothedVerticalPage(const EpubGrayscale::GrayscaleContent& content);
   void renderVerticalStatusBar() const;
   void placeVerticalPage(int targetPage, float relayoutFraction);
   void turnVerticalPage(bool forward);

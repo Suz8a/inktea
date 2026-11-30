@@ -75,7 +75,7 @@ repository, but these changes have not been tested on them.
 
 Known limits:
 
-- Vertical pages have no anti-aliasing and skip images and CSS block styling.
+- Vertical pages skip images and CSS block styling.
 - A vertical chapter is laid out each time it is opened and held in memory.
 - Vertical and horizontal page numbers differ; switching keeps your approximate place.
 

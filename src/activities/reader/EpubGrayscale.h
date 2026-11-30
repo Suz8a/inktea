@@ -22,6 +22,17 @@ bool runAbsoluteImageGrayscalePass(GfxRenderer& renderer, const Page& page, int 
                                    void (*renderOverlays)(void*) = nullptr, void* context = nullptr,
                                    bool needsTextGrayscale = false, bool foregroundBlack = true);
 
+// What a gray plane draws. Each callback runs once per plane, or once per band
+// when only a strip fits. A null callback leaves that content out.
+struct GrayscaleContent {
+  void (*renderText)(const void* context) = nullptr;
+  bool (*renderImages)(const void* context) = nullptr;
+  const void* context = nullptr;
+};
+
+bool runTiledGrayscalePass(GfxRenderer& renderer, const GrayscaleContent& content, uint8_t* scratch, size_t scratchSize,
+                           bool asyncRefreshPending, bool* imageReplayFailed = nullptr);
+
 // Preserves the live BW buffer and existing controller synchronization. False
 // leaves the caller responsible for its existing BW-snapshot fallback.
 bool runTiledGrayscalePass(GfxRenderer& renderer, const Page& page, int fontId, int marginLeft, int marginTop,

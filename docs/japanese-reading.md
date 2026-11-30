@@ -119,6 +119,9 @@ Keep all dictionaries in `/dictionaries/` (not `/.dictionaries/`), so both looku
   The book's own `<ruby>` readings are shown; the reader does not invent readings.
 - Kinsoku rules, rotated punctuation, small kana placement and sideways Latin runs come from
   Matcha's layout engine. Images and CSS block styling are not drawn in vertical mode.
+- **Text Anti-Aliasing** (**Settings > Reader**) smooths vertical pages, as it does horizontal
+  ones (furigana changes very little). It adds a second screen update to each page turn; turn it off for faster
+  turns.
 - The **Line Spacing** setting widens or narrows the column gap. Font size, margins and font
   changes re-lay out the chapter and keep your relative position.
 - A chapter is laid out when you open it (a few seconds for a long chapter, with the usual

@@ -10091,14 +10091,41 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
   }
   shownPageChars = static_cast<uint16_t>(std::min<uint32_t>(characters, UINT16_MAX));
   shownPageKey = static_cast<uint32_t>(currentSpineIndex) << 16 | static_cast<uint16_t>(verticalChapter->currentPage);
+  const bool foregroundBlack = ReaderUtils::readerForegroundBlack();
+  const bool needsTextGrayscale = renderer.supportsTextGrayscale() && SETTINGS.textAntiAliasing && foregroundBlack &&
+                                  !page->glyphs.empty() &&
+                                  !sdFontSystem.fontUsesMonochromeRaster(renderer, fontId, SETTINGS.sdFontFamilyName);
+  // Held only for smoothed pages, so a page without anti-aliasing refreshes as before.
+  std::optional<ReaderUtils::ReaderRefreshScope> readerRefresh;
+  if (needsTextGrayscale) {
+    renderer.setOnePassTextAa(SETTINGS.onePassTextAa);
+    readerRefresh.emplace(renderer, ReaderUtils::ReaderRefreshScope::text(SETTINGS.twoToneTextAA));
+  }
   renderer.clearScreen(ReaderUtils::readerBackgroundColor());
   VerticalTextBlock block(*page);
-  block.render(renderer, fontId, fontId, marginLeft, marginTop, ReaderUtils::readerForegroundBlack());
+  block.render(renderer, fontId, fontId, marginLeft, marginTop, foregroundBlack);
   VerticalPageUtils::drawSavedHighlights(renderer, fontId, *page, static_cast<uint16_t>(currentSpineIndex), marginLeft,
                                          marginTop);
   renderVerticalStatusBar();
   openingFeedback.finish();
-  ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
+  presentedPageUsesGrayscale = false;
+  if (needsTextGrayscale) {
+    struct VerticalContent {
+      GfxRenderer& renderer;
+      const VerticalTextBlock& block;
+      int fontId, marginLeft, marginTop;
+      bool foregroundBlack;
+    } const source{renderer, block, fontId, marginLeft, marginTop, foregroundBlack};
+    EpubGrayscale::GrayscaleContent content;
+    content.context = &source;
+    content.renderText = [](const void* context) {
+      const auto& c = *static_cast<const VerticalContent*>(context);
+      c.block.render(c.renderer, c.fontId, c.fontId, c.marginLeft, c.marginTop, c.foregroundBlack);
+    };
+    presentedPageUsesGrayscale = displaySmoothedVerticalPage(content);
+  } else {
+    ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
+  }
   pageBufferStale.store(false, std::memory_order_relaxed);
   lastRenderCompleteMs = millis();
   // The page is on screen: time reading it, as the horizontal render does.
@@ -10115,6 +10142,45 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
       lastVerticalSavedPage = verticalChapter->currentPage;
     }
   }
+}
+
+// Shows the black-and-white page in the framebuffer, then adds the gray edge pixels, with the
+// same refresh steps as a horizontal text page. False leaves the page without them.
+bool EpubReaderActivity::displaySmoothedVerticalPage(const EpubGrayscale::GrayscaleContent& content) {
+  if (renderer.combinesGrayscaleBase()) {
+    ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh, ReaderUtils::PageRefresh::GrayscaleBase);
+  } else if (pagesUntilFullRefresh <= 1) {
+    renderer.displayBuffer(pagesUntilFullRefresh < 0 ? manualScreenRefreshMode() : HalDisplay::HALF_REFRESH);
+    renderer.preconditionGrayscale();
+    pagesUntilFullRefresh = SETTINGS.getRefreshFrequency();
+  } else {
+    renderer.displayGrayscaleBase(HalDisplay::FAST_REFRESH);
+    pagesUntilFullRefresh--;
+  }
+
+  ensureGrayscaleStripScratch();
+  if (EpubGrayscale::runTiledGrayscalePass(renderer, content, grayscaleStripScratch.get(), grayscaleStripScratchSize,
+                                           /*asyncRefreshPending=*/false)) {
+    return true;
+  }
+  // No strip support: draw both planes in the framebuffer and restore the page afterwards.
+  if (!renderer.storeBwBuffer()) {
+    LOG_ERR("ERS", "Skipping vertical anti-aliasing: failed to store BW backup");
+    renderer.cleanupGrayscaleWithFrameBuffer();
+    return false;
+  }
+  renderer.clearScreen(0x00);
+  renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);
+  content.renderText(content.context);
+  renderer.copyGrayscaleLsbBuffers();
+  renderer.clearScreen(0x00);
+  renderer.setRenderMode(GfxRenderer::GRAYSCALE_MSB);
+  content.renderText(content.context);
+  renderer.copyGrayscaleMsbBuffers();
+  renderer.displayGrayBuffer();
+  renderer.setRenderMode(GfxRenderer::BW);
+  renderer.restoreBwBuffer();
+  return true;
 }
 
 // Puts a freshly built vertical chapter on the right page: the last one when arriving backwards,
