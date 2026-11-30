@@ -2,6 +2,7 @@
 
 #include <WordLookup.h>
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -96,6 +97,16 @@ class JapaneseLookupActivity final : public Activity {
     int count = 0;
   };
 
+  // The finger now on the screen, followed to recognise slides the system does not report.
+  struct Drag {
+    bool active = false;
+    int startX = 0;
+    int startY = 0;
+    int lastX = 0;
+    int lastY = 0;
+  };
+  Drag drag_{};
+
   JapaneseLookupContext context_;
   std::vector<Tab> tabs_;
   std::vector<PanelRect> tabRects_;  // by tab; empty width when scrolled out of the strip
@@ -129,6 +140,16 @@ class JapaneseLookupActivity final : public Activity {
   int bodyBottom_ = 0;
   bool laidOutPanel_ = false;
   int laidOutEntry_ = -1;
+  // Layouts of entries shown before, so going back to a tab does not break its lines again. Only a
+  // few are kept: a long grammar entry takes several KB of lines.
+  struct Layout {
+    int entry = -1;
+    std::vector<Line> lines;
+    std::vector<size_t> screenStarts;
+  };
+  static constexpr size_t kKeptLayouts = 3;
+  std::array<Layout, kKeptLayouts> keptLayouts_;
+  size_t nextLayoutSlot_ = 0;
 
   void activateFont();
   void lookUp();
@@ -136,6 +157,8 @@ class JapaneseLookupActivity final : public Activity {
                       bool grammar = false);
   void layoutPanel();
   void layoutEntry();
+  void useEntryLayout();
+  void forgetLayouts();
   void wrapText(const std::string& text, int width, uint16_t scale, Line::Kind kind, int indent);
   int drawHeader(const Entry& entry);
   void drawSaveButton();
@@ -151,4 +174,5 @@ class JapaneseLookupActivity final : public Activity {
   void updateSaved();
   void saveWord();
   void closeAll();
+  int panelSlideStep();
 };

@@ -19,6 +19,7 @@
 #include "util/DictionaryActivityUtils.h"
 #include "util/JapaneseDictionaryConfig.h"
 #include "util/JapaneseStudyWords.h"
+#include "util/JapaneseTextWrap.h"
 
 namespace {
 
@@ -47,6 +48,8 @@ constexpr int kBookmarkW = 20;
 constexpr int kBookmarkH = 28;
 constexpr int kBookmarkNotch = 8;
 constexpr unsigned long kSaveHoldMs = 700;
+// Sideways movement that makes a touch on the panel a slide. A tap rolls less than this.
+constexpr int kSlideMinPx = 30;
 constexpr char kEntrySep[] = "\n\n---\n";
 constexpr char kOpenLenticular[] = "\xE3\x80\x90";   // 【
 constexpr char kCloseLenticular[] = "\xE3\x80\x91";  // 】
@@ -376,7 +379,8 @@ void JapaneseLookupActivity::onEnter() {
   entryIndex_ = 0;
   screen_ = 0;
   laidOutPanel_ = false;
-  laidOutEntry_ = -1;
+  forgetLayouts();
+  drag_ = {};
   activateFont();
   if (DictIndex::isAvailable()) {
     lookUp();
@@ -400,6 +404,7 @@ void JapaneseLookupActivity::onExit() {
   lines_.clear();
   lines_.shrink_to_fit();
   runs_.clear();
+  forgetLayouts();
   Activity::onExit();
 }
 
@@ -688,8 +693,6 @@ void JapaneseLookupActivity::wrapText(const std::string& text, const int width, 
                         : renderer.getTextWidthScaled(fontId_, s.c_str(), scale);
   };
   const int maxWidth = std::max(1, width - indent);
-  std::string current;
-  size_t lastSpace = std::string::npos;
   const auto emit = [&](std::string s) {
     Line line;
     line.kind = kind;
@@ -698,28 +701,7 @@ void JapaneseLookupActivity::wrapText(const std::string& text, const int width, 
     line.text = std::move(s);
     lines_.push_back(std::move(line));
   };
-  const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
-  while (const uint32_t cp = utf8NextCodepoint(&p)) {
-    std::string candidate = current;
-    utf8AppendCodepoint(cp, candidate);
-    if (!current.empty() && measure(candidate) > maxWidth) {
-      // Break at the last space for Latin text; Japanese breaks before any character.
-      if (cp != ' ' && lastSpace != std::string::npos && lastSpace > 0 && !isJapaneseCodepoint(cp)) {
-        emit(current.substr(0, lastSpace));
-        current = current.substr(lastSpace + 1);
-      } else {
-        emit(current);
-        current.clear();
-      }
-      lastSpace = std::string::npos;
-      if (cp == ' ') continue;
-      utf8AppendCodepoint(cp, current);
-    } else {
-      current.swap(candidate);
-    }
-    if (cp == ' ') lastSpace = current.size() - 1;
-  }
-  if (!current.empty()) emit(current);
+  JapaneseTextWrap::wrap(text, maxWidth, measure, isJapaneseCodepoint, emit);
 }
 
 void JapaneseLookupActivity::layoutEntry() {
@@ -804,6 +786,36 @@ void JapaneseLookupActivity::layoutEntry() {
     used += h;
   }
   laidOutEntry_ = entryIndex_;
+}
+
+// Makes lines_ the current entry's layout: a kept one, else a new one.
+void JapaneseLookupActivity::useEntryLayout() {
+  if (laidOutEntry_ == entryIndex_) return;
+  Layout wanted;
+  for (Layout& kept : keptLayouts_) {
+    if (kept.entry != entryIndex_) continue;
+    wanted = std::move(kept);
+    kept = {};
+    break;
+  }
+  if (laidOutEntry_ >= 0) {
+    keptLayouts_[nextLayoutSlot_] = {laidOutEntry_, std::move(lines_), std::move(screenStarts_)};
+    nextLayoutSlot_ = (nextLayoutSlot_ + 1) % kKeptLayouts;
+  }
+  if (wanted.entry < 0) {
+    layoutEntry();
+    return;
+  }
+  lines_ = std::move(wanted.lines);
+  screenStarts_ = std::move(wanted.screenStarts);
+  laidOutEntry_ = entryIndex_;
+}
+
+// After a font change, or for new entries: every layout is stale.
+void JapaneseLookupActivity::forgetLayouts() {
+  keptLayouts_ = {};
+  nextLayoutSlot_ = 0;
+  laidOutEntry_ = -1;
 }
 
 void JapaneseLookupActivity::drawReading(const std::string& reading, const int pitch, const int x, const int y) {
@@ -895,10 +907,7 @@ int JapaneseLookupActivity::drawHeader(const Entry& entry) {
 
 void JapaneseLookupActivity::showEntry(const int index, const int screen) {
   if (index < 0 || index >= static_cast<int>(entries_.size())) return;
-  if (index != entryIndex_) {
-    entryIndex_ = index;
-    laidOutEntry_ = -1;
-  }
+  entryIndex_ = index;
   screen_ = screen;
   notice_.clear();
   updateSaved();
@@ -961,7 +970,7 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
       // The stacked panel restored the reading font when it closed.
       usingDictionaryFont_ = false;
       activateFont();
-      laidOutEntry_ = -1;
+      forgetLayouts();
       updateSaved();
       requestUpdate();
     });
@@ -970,17 +979,39 @@ bool JapaneseLookupActivity::lookUpTappedText(const int x, const int y) {
   return false;
 }
 
-void JapaneseLookupActivity::loop() {
-  // A sideways swipe on the panel moves between dictionary tabs, which are small to tap; with a single
-  // tab it steps through the entries. Checked before Back: a rightward swipe starting in the left
-  // quarter of the screen is also the system's back gesture, which stays available outside the panel.
-  MappedInputManager::SwipeDir sideways = MappedInputManager::SwipeDir::None;
+// The sideways step (+1 next, -1 previous) of a finger that slid across the panel, else 0. The
+// system counts a release as a swipe only past 60 px and within 0.7 s, and as a tap below 60 px, so
+// a short or slow slide would otherwise look up the word under it or do nothing.
+int JapaneseLookupActivity::panelSlideStep() {
+  int x = 0, y = 0;
+  if (mappedInput.wasScreenTouchDown(x, y)) drag_ = {true, x, y, x, y};
+  if (drag_.active && mappedInput.isScreenTouchHeld(x, y)) {
+    drag_.lastX = x;
+    drag_.lastY = y;
+  }
   int startX = 0, startY = 0, endX = 0, endY = 0;
-  if (mappedInput.wasSwipeWithPoints(sideways, startX, startY, endX, endY) &&
-      (sideways == MappedInputManager::SwipeDir::Left || sideways == MappedInputManager::SwipeDir::Right) &&
-      startX >= panel_.x && startX < panel_.x + panel_.width && startY >= panel_.y &&
-      startY < panel_.y + panel_.height) {
-    const int step = sideways == MappedInputManager::SwipeDir::Left ? 1 : -1;
+  MappedInputManager::SwipeDir direction = MappedInputManager::SwipeDir::None;
+  if (!mappedInput.wasSwipeWithPoints(direction, startX, startY, endX, endY)) {
+    if (!drag_.active || !mappedInput.wasScreenTouchReleased()) return 0;
+    startX = drag_.startX;
+    startY = drag_.startY;
+    endX = drag_.lastX;
+    endY = drag_.lastY;
+  }
+  drag_.active = false;
+  const bool inside =
+      startX >= panel_.x && startX < panel_.x + panel_.width && startY >= panel_.y && startY < panel_.y + panel_.height;
+  const int dx = endX - startX;
+  const int dy = endY - startY;
+  if (!inside || std::abs(dx) < kSlideMinPx || std::abs(dx) <= std::abs(dy)) return 0;
+  return dx < 0 ? 1 : -1;
+}
+
+void JapaneseLookupActivity::loop() {
+  // A sideways slide on the panel moves between dictionary tabs, which are small to tap; with a single
+  // tab it steps through the entries. Checked before Back and taps: a rightward slide starting in the
+  // left quarter of the screen is also the system's back gesture, which stays available outside the panel.
+  if (const int step = panelSlideStep(); step != 0) {
     mappedInput.suppressNextBackRelease();
     if (tabs_.size() > 1) {
       showTab(tabOf(entryIndex_) + step);
@@ -1123,7 +1154,7 @@ void JapaneseLookupActivity::render(RenderLock&&) {
   bodyTop_ = drawHeader(entry);
   bodyBottom_ = panel_.y + panel_.height - kFooterH;
   if (laidOutEntry_ != entryIndex_) {
-    layoutEntry();
+    useEntryLayout();
     screen_ = std::clamp(screen_, 0, static_cast<int>(screenStarts_.size()) - 1);
   }
 

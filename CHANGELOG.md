@@ -9,6 +9,7 @@
 - Highlight text in vertical Japanese books: long-press a character, tap where the passage ends, then **Highlight** or **Look Up**. Highlights show in both vertical and horizontal reading. Percentage, bookmark and highlight jumps now work within a vertical chapter.
 - **Reading Insights** in Reading Stats has Overview, Books and Japanese tabs and a page per book: streaks, time by language, per-book progress, daily time and likely finish, series and authors, Japanese characters per hour, lookups and study words. Needs a clock. Layout ideas come from the KOReader Reading Insights plugin.
 - Fix reading time, sessions and pages not being counted while reading vertically.
+- Japanese lookup panel: switching dictionary tabs is faster, and instant when going back to a tab. A short or slow sideways slide now changes tab instead of looking up the word under the finger or doing nothing.
 - **Text Anti-Aliasing** now also applies to vertical Japanese pages. Turn it off for faster page turns with one screen update. Furigana changes very little, to keep its thin strokes readable.
 - `tools/dict_convert/convert_jmdict.py` converts Yomitan dictionaries to the device format. See [Japanese reading and tap lookup](docs/japanese-reading.md).
 
