@@ -34,6 +34,7 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "components/icons/libraryIcons.h"
 #include "components/icons/listIcons.h"
 #include "sync/BookSyncFile.h"
@@ -48,6 +49,11 @@ constexpr fui::ActionId ACTION_CONTROL = 2;
 constexpr unsigned long LONG_PRESS_MS = 1000;
 constexpr unsigned long ACTION_FEEDBACK_MS = 1000;
 constexpr int HEADER_CONTROL_SIZE = 44;
+// inktea: 48 px header controls side by side, a 56 px sort row and direction button, 72 px book rows.
+constexpr int CHROME_CONTROL_SIZE = 48;
+constexpr int CHROME_SORT_HEIGHT = 56;
+constexpr int CHROME_SORT_GAP = 8;
+constexpr int CHROME_ROW_HEIGHT = 72;
 constexpr int HEADER_CONTROL_GAP = 10;
 constexpr int FOOTER_HEIGHT = 28;
 constexpr int GRID_COLUMNS = 3;
@@ -82,6 +88,7 @@ bool hasValidGridThumb(const std::string& path, const int width, const int heigh
 
 int headerControlRightInset() {
   const auto& metrics = UITheme::getInstance().getMetrics();
+  if (GUI.libraryChrome()) return 17;
   // Inline battery themes need a separate lane for the options button.
   return metrics.headerBatteryDetached || metrics.headerBatterySide == 1 ? 10 : metrics.batteryWidth + 80;
 }
@@ -1172,7 +1179,7 @@ void LibraryActivity::provideRow(void* user, const uint16_t row, fui::ListItem& 
     }
   }
   const UIIcon icon = self->isFinishedRow(row) ? UIIcon::BookCheck : UITheme::getFileIcon(self->rowScratch.path);
-  item.icon = listIconFor(icon, 32);
+  item.icon = listIconFor(icon, GUI.libraryChrome() ? 24 : 32);
   item.actionValue = static_cast<int16_t>(row);
   if (!SETTINGS.libraryListExpanded) return;
   if (self->sort == Sort::DateAdded) {
@@ -1249,7 +1256,48 @@ uint32_t LibraryActivity::groupForRow(const int row) {
   return library::foldedGroupInitial(key);
 }
 
+// inktea: a 56 px framed sort row and a 56 x 56 direction button, 8 px apart, each a hit area of its own.
+void LibraryActivity::buildSortHeaderFramed(UiApp::ScreenType& screen) {
+  const auto band = screen.take(fui::LayoutAnchor::Top, CHROME_SORT_HEIGHT);
+  const int16_t margin = UITheme::getInstance().getMetrics().contentSidePadding;
+  const bool touch = mappedInput.hasTouchHardware();
+  const fui::Rect method{static_cast<int16_t>(band.x + margin), band.y,
+                         static_cast<int16_t>(band.width - 2 * margin - CHROME_SORT_HEIGHT - CHROME_SORT_GAP),
+                         CHROME_SORT_HEIGHT};
+  const fui::Rect direction{static_cast<int16_t>(band.right() - margin - CHROME_SORT_HEIGHT), band.y,
+                            CHROME_SORT_HEIGHT, CHROME_SORT_HEIGHT};
+  const bool methodFocus = showSelection && selection == 3;
+  const bool directionFocus = showSelection && selection == 4;
+  renderer.drawRoundedRect(method.x, method.y, method.width, method.height, methodFocus ? 3 : 1, 12, true);
+  renderer.drawRoundedRect(direction.x, direction.y, direction.width, direction.height, directionFocus ? 3 : 1, 12,
+                           true);
+  auto labelStyle = screen.theme().bodyText;
+  labelStyle.bold = true;
+  const int16_t inner = 14;
+  const int16_t labelWidth = uiTarget.measureText(labelStyle.font, tr(STR_LIBRARY_SORT_BY), labelStyle).width;
+  uiTarget.text(fui::Rect{static_cast<int16_t>(method.x + inner), method.y, labelWidth, method.height},
+                tr(STR_LIBRARY_SORT_BY), labelStyle);
+  auto valueStyle = screen.theme().bodyText;
+  valueStyle.align = fui::TextAlign::Right;
+  valueStyle.maxLines = 1;
+  const int16_t valueX = static_cast<int16_t>(method.x + inner + labelWidth + 8);
+  char value[96];
+  snprintf(value, sizeof(value), "%s >", sortLabel());
+  uiTarget.text(fui::Rect{valueX, method.y, static_cast<int16_t>(method.right() - inner - valueX), method.height},
+                value, valueStyle);
+  drawLucideIcon(renderer, descending ? icon_ik_descending_24 : icon_ik_ascending_24,
+                 direction.x + (direction.width - 24) / 2, direction.y + (direction.height - 24) / 2);
+  if (touch) {
+    screen.frame().hit(method, ACTION_CONTROL, 3, fui::InputTouch);
+    screen.frame().hit(direction, ACTION_CONTROL, 4, fui::InputTouch);
+  }
+}
+
 void LibraryActivity::buildSortHeader(UiApp::ScreenType& screen) {
+  if (GUI.libraryChrome()) {
+    buildSortHeaderFramed(screen);
+    return;
+  }
   const int16_t bandHeight = std::max<int16_t>(44, screen.theme().rowHeight);
   const auto band = screen.take(fui::LayoutAnchor::Top, bandHeight);
   const int16_t margin = UITheme::getInstance().getMetrics().contentSidePadding;
@@ -1307,7 +1355,9 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
                                                 static_cast<int16_t>(FOOTER_HEIGHT + buttonHintsHeight + bounds[2]),
                                                 static_cast<int16_t>(bounds[3])});
   // Every header icon owns a 44px touch box, with 10px of clearance.
-  const int16_t controlSize = HEADER_CONTROL_SIZE;
+  const bool chrome = GUI.libraryChrome();
+  const int16_t controlSize = chrome ? CHROME_CONTROL_SIZE : HEADER_CONTROL_SIZE;
+  const int16_t controlGap = chrome ? 0 : HEADER_CONTROL_GAP;
   const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
   const int16_t right = static_cast<int16_t>(renderer.getScreenWidth() - bounds[1] - headerControlRightInset());
   if (mappedInput.hasTouchHardware()) {
@@ -1320,20 +1370,20 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
     action.value = 0;
     action.state = showSelection && selection == 0 ? fui::StateSelected : fui::StateNormal;
     screen.button(action,
-                  fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP),
+                  fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * controlGap),
                             static_cast<int16_t>(header.y + header.height - controlSize), controlSize, controlSize});
     action.icon = fui::bitmapFromIcon(icon_search_32);
     action.value = 1;
     action.state = showSelection && selection == 1 ? fui::StateSelected : fui::StateNormal;
     screen.button(action,
-                  fui::Rect{static_cast<int16_t>(right - 2 * controlSize - HEADER_CONTROL_GAP),
+                  fui::Rect{static_cast<int16_t>(right - 2 * controlSize - controlGap),
                             static_cast<int16_t>(header.y + header.height - controlSize), controlSize, controlSize});
     action.icon = fui::bitmapFromIcon(icon_ellipsis_vertical_32);
     action.value = 2;
     action.state = showSelection && selection == 2 ? fui::StateSelected : fui::StateNormal;
     // Give the small overflow icon a 56px touch target. Keep its bottom edge at
     // the header boundary so the expanded target cannot steal taps from sorting.
-    action.hitPadding = fui::Insets{12, 6, 0, 6};
+    if (!chrome) action.hitPadding = fui::Insets{12, 6, 0, 6};
     screen.button(action,
                   fui::Rect{static_cast<int16_t>(right - controlSize),
                             static_cast<int16_t>(header.y + header.height - controlSize), controlSize, controlSize});
@@ -1351,12 +1401,21 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
                                : tr(STR_LIBRARY_UNSORTED),
                   screen.theme().smallText);
   }
-  if (!query.empty()) {
+  if (!query.empty() && GUI.libraryChrome()) {
+    // Search icon and query, 21 px text.
+    const auto line = screen.take(fui::LayoutAnchor::Top, 32);
+    drawLucideIcon(renderer, icon_ik_search_24, line.x + statusPadding + 4, line.y + 4);
+    const fui::Rect text{static_cast<int16_t>(line.x + statusPadding + 36), line.y,
+                         static_cast<int16_t>(line.width - 2 * statusPadding - 36), line.height};
+    auto style = screen.theme().bodyText;
+    style.maxLines = 1;
+    uiTarget.text(text, query.c_str(), style);
+  } else if (!query.empty()) {
     const auto search =
         screen.take(fui::LayoutAnchor::Top, uiTarget.lineHeight(screen.theme().smallText.font) + 8).inset(statusInsets);
     uiTarget.text(search, query.c_str(), screen.theme().smallText);
   }
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+  screen.spacer(static_cast<int16_t>(GUI.libraryChrome() ? 12 : metrics.verticalSpacing));
   if (rowCount() == 0) {
     if (!scanFailed && !filterFailed) {
       const char* message = tr(STR_LIBRARY_EMPTY);
@@ -1364,7 +1423,11 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
         message = tr(STR_LIBRARY_NO_RESULTS);
       else if (sort == Sort::RecentlyRead)
         message = tr(STR_NO_RECENT_BOOKS);
-      screen.centeredText(message, screen.theme().bodyText);
+      const fui::Rect body = screen.body();
+      if (!GUI.drawEmptyState(renderer, Rect{body.x, body.y, body.width, body.height},
+                              hasActiveFilter() ? &icon_ik_search_56 : &icon_ik_book_56, message, nullptr)) {
+        screen.centeredText(message, screen.theme().bodyText);
+      }
     }
     return;
   }
@@ -1381,15 +1444,20 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
   props.reveal = &reveal;
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;
-  props.iconSize = 28;
+  props.iconSize = GUI.libraryChrome() ? 24 : 28;
   props.labelText = screen.theme().bodyText;
   props.labelText.bold = true;
   props.labelText.maxLines = 1;
   props.headerText = screen.theme().bodyText;
   props.headerText.bold = true;
   props.rtl = I18N.isRightToLeft();
+  if (GUI.libraryChrome()) {
+    props.rowHeight = CHROME_ROW_HEIGHT;
+    props.headerText = screen.theme().smallText;
+    props.headerText.bold = true;
+  }
   configureUiList(props, screen.theme(), screen.body(), UiListRowType::WithSubtitle);
-  props.subtitleText.maxLines = 3;
+  props.subtitleText.maxLines = GUI.libraryChrome() ? 1 : 3;
   listNav.selected = showSelection ? selection - CONTROL_COUNT : -1;
   listNav.top = topIndex;
   listNav.syncToProps(screen.body(), props.rowHeight, props.rowGap, rowCount(), props);
@@ -1495,13 +1563,19 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
       }
     }
     if (!drawn) {
-      renderer.fillRoundedRect(x, y, coverWidth, coverHeight, GRID_COVER_CORNER_RADIUS, Color::White);
+      renderer.fillRoundedRect(x, y, coverWidth, coverHeight, GUI.libraryChrome() ? 12 : GRID_COVER_CORNER_RADIUS,
+                               Color::White);
       if (coverWidth >= 36 && coverHeight >= 36)
         drawLucideIcon(renderer, icon_book_marked_32, x + (coverWidth - 32) / 2, y + (coverHeight - 32) / 2);
     }
-    renderer.maskRoundedRectOutsideCorners(x, y, coverWidth, coverHeight, GRID_COVER_CORNER_RADIUS, Color::White);
-    renderer.drawRoundedRect(x, y, coverWidth, coverHeight, 2, GRID_COVER_CORNER_RADIUS, true);
-    if (row == selectedRow) {
+    const int coverRadius = GUI.libraryChrome() ? 12 : GRID_COVER_CORNER_RADIUS;
+    renderer.maskRoundedRectOutsideCorners(x, y, coverWidth, coverHeight, coverRadius, Color::White);
+    renderer.drawRoundedRect(x, y, coverWidth, coverHeight, 2, coverRadius, true);
+    if (row == selectedRow && GUI.libraryChrome()) {
+      renderer.drawRoundedRect(
+          x - GRID_SELECTION_OUTER_INSET, y - GRID_SELECTION_OUTER_INSET, coverWidth + 2 * GRID_SELECTION_OUTER_INSET,
+          coverHeight + 2 * GRID_SELECTION_OUTER_INSET, 3, coverRadius + GRID_SELECTION_OUTER_INSET, true);
+    } else if (row == selectedRow) {
       renderer.drawRoundedRect(x - GRID_SELECTION_PADDING, y - GRID_SELECTION_PADDING,
                                coverWidth + 2 * GRID_SELECTION_PADDING, coverHeight + 2 * GRID_SELECTION_PADDING, 3,
                                GRID_COVER_CORNER_RADIUS + GRID_SELECTION_PADDING, true);
@@ -1591,8 +1665,10 @@ void LibraryActivity::render(RenderLock&&) {
     renderer.clearScreen();
     const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
     if (mappedInput.hasTouchHardware())
-      TouchHeaderBackButton::draw(renderer, uiTarget, header, tr(STR_LIBRARY), false,
-                                  3 * HEADER_CONTROL_SIZE + 2 * HEADER_CONTROL_GAP + headerControlRightInset() + 10);
+      TouchHeaderBackButton::draw(
+          renderer, uiTarget, header, tr(STR_LIBRARY), false,
+          GUI.libraryChrome() ? 3 * CHROME_CONTROL_SIZE + headerControlRightInset() + 8
+                              : 3 * HEADER_CONTROL_SIZE + 2 * HEADER_CONTROL_GAP + headerControlRightInset() + 10);
     else
       GUI.drawHeader(renderer, header, tr(STR_LIBRARY));
     // Only the finally drawn viewport can schedule checks.

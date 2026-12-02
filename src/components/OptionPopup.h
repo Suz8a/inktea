@@ -403,7 +403,10 @@ class OptionPopup {
         metrics.optionPopupOptionFontBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
 
     const bool touchActionStyle = touch && primaryOptionIndex >= 0 && labels().size() == 2;
-    const int itemSpacing = touchActionStyle ? TouchActionButtons::kDefaultGap : metrics.optionPopupItemSpacing;
+    const bool horizontalActions = metrics.optionPopupFramed && touchActionStyle;
+    const int itemSpacing = horizontalActions  ? 8
+                            : touchActionStyle ? TouchActionButtons::kDefaultGap
+                                               : metrics.optionPopupItemSpacing;
     const int innerPadding = metrics.optionPopupInnerPadding;
     const int selectionHPadding = metrics.optionPopupSelectionHPadding;
     const int selectionVPadding = metrics.optionPopupSelectionVPadding;
@@ -413,8 +416,9 @@ class OptionPopup {
     const int noteLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
     const auto& note = selectedNote();
     const int noteHeight = note.visible() ? noteLineHeight * 2 + metrics.optionPopupTitleGap : 0;
-    const int rowHeight =
-        touchActionStyle ? TouchActionButtons::kDefaultHeight : optionLineHeight + selectionVPadding * 2;
+    const int rowHeight = horizontalActions  ? 48
+                          : touchActionStyle ? TouchActionButtons::kDefaultHeight
+                                             : optionLineHeight + selectionVPadding * 2;
 
     int maxTextWidth = renderer.getTextWidth(UI_12_FONT_ID, title.c_str(), EpdFontFamily::BOLD);
     const auto options = labels();
@@ -443,10 +447,14 @@ class OptionPopup {
     const int maxDialogH = std::max(
         rowHeight + titleLineHeight + metrics.optionPopupTitleGap + noteHeight + innerPadding * 2 + footerSpace,
         pageHeight - metrics.optionPopupDialogSideMargin * 2);
-    const int dialogW = std::min((maxTextWidth + innerPadding * 2 + selectionHPadding * 2 + metrics.scrollBarWidth +
-                                  metrics.scrollBarRightOffset + selectionHPadding) *
-                                     12 / 10,
-                                 pageWidth - metrics.optionPopupDialogSideMargin * 2);
+    int dialogW = std::min((maxTextWidth + innerPadding * 2 + selectionHPadding * 2 + metrics.scrollBarWidth +
+                            metrics.scrollBarRightOffset + selectionHPadding) *
+                               12 / 10,
+                           pageWidth - metrics.optionPopupDialogSideMargin * 2);
+    // Framed pop-ups always span the page; confirmations are a little narrower.
+    if (metrics.optionPopupFramed) {
+      dialogW = pageWidth - 2 * (metrics.optionPopupDialogSideMargin + (horizontalActions ? 16 : 0));
+    }
     const int titleContentWidth = std::max(1, dialogW - innerPadding * 2);
     const int maxTitleLines = std::max(
         1, (maxDialogH - innerPadding * 2 - metrics.optionPopupTitleGap - noteHeight - rowHeight - footerSpace) /
@@ -462,7 +470,7 @@ class OptionPopup {
     const int centeredStart = std::clamp(safeSelectedIndex - visibleCount / 2, 0, optionCount - visibleCount);
     const int visibleStart =
         firstOptionIndex < 0 ? centeredStart : std::clamp(firstOptionIndex, 0, optionCount - visibleCount);
-    const int listHeight = rowHeight * visibleCount + itemSpacing * (visibleCount - 1);
+    const int listHeight = horizontalActions ? rowHeight : rowHeight * visibleCount + itemSpacing * (visibleCount - 1);
     const bool hasHiddenOptions = visibleCount < optionCount;
     const int scrollBarGutter =
         hasHiddenOptions ? metrics.scrollBarWidth + metrics.scrollBarRightOffset + selectionHPadding : 0;
@@ -491,13 +499,17 @@ class OptionPopup {
     layout.options.clear();
     layout.options.reserve(visibleCount);
     if (touchActionStyle && visibleCount == 2) {
-      const auto actions =
-          TouchActionButtons::vertical(Rect{itemRectX, firstItemY, itemRectW, listHeight}, 2, rowHeight, itemSpacing);
+      const auto actions = horizontalActions
+                               ? TouchActionButtons::horizontal(Rect{itemRectX, firstItemY, itemRectW, listHeight}, 2,
+                                                                rowHeight, itemSpacing)
+                               : TouchActionButtons::vertical(Rect{itemRectX, firstItemY, itemRectW, listHeight}, 2,
+                                                              rowHeight, itemSpacing);
       const int primaryOffset = primaryOptionIndex - visibleStart;
       const int secondaryOffset = primaryOffset == 0 ? 1 : 0;
       layout.options.resize(2);
-      layout.options[primaryOffset] = actions.buttons[0];
-      layout.options[secondaryOffset] = actions.buttons[1];
+      // Side by side the confirming button sits on the right.
+      layout.options[primaryOffset] = actions.buttons[horizontalActions ? 1 : 0];
+      layout.options[secondaryOffset] = actions.buttons[horizontalActions ? 0 : 1];
     } else {
       for (int i = 0; i < visibleCount; i++) {
         layout.options.push_back(Rect{itemRectX, firstItemY + i * (rowHeight + itemSpacing), itemRectW, rowHeight});

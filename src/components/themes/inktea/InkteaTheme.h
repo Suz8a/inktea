@@ -32,6 +32,13 @@ constexpr ThemeMetrics values = [] {
   v.homeMenuTopOffset = 14;
   v.menuRowHeight = 68;
   v.menuSpacing = 8;
+  // Option pop-ups: 14 px padding, framed 56 px rows with an 8 px gap, title without a rule.
+  v.optionPopupFramed = true;
+  v.optionPopupInnerPadding = 14;
+  v.optionPopupSelectionVPadding = 15;
+  v.optionPopupTitleGap = 12;
+  v.optionPopupDialogSideMargin = 24;
+  v.optionPopupTitleSeparator = false;
   return v;
 }();
 }  // namespace InkteaMetrics
@@ -45,7 +52,9 @@ class InkteaTheme : public LyraTheme {
   bool usesIconSwitches() const override { return true; }
   bool groupsJapaneseReaderSettings() const override { return true; }
   bool subScreensUseOwnHeader() const override { return true; }
-  bool drawsHeaderRule(bool hasTitle) const override { return hasTitle; }
+  bool libraryChrome() const override { return true; }
+  // The boards show no rule under any header (titles are drawn by the screens, tab bars bring their own).
+  bool drawsHeaderRule(bool /*hasTitle*/) const override { return false; }
   bool drawEmptyState(const GfxRenderer& renderer, Rect area, const freeink::Icon* icon, const char* message,
                       const char* hint) const override;
   LookupPanelStyle lookupPanelStyle() const override;

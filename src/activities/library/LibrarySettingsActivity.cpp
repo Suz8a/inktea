@@ -5,6 +5,7 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 
 namespace fui = freeink::ui;
 
@@ -149,6 +150,19 @@ void LibrarySettingsActivity::provideRow(void*, const uint16_t row, fui::ListIte
       StrId::STR_LIBRARY_MARKDOWN};
   item.label = I18N.get(labels[row]);
   item.actionValue = static_cast<int16_t>(row);
+  if (GUI.usesIconSwitches()) {
+    static const freeink::Icon* const icons[] = {&icon_ik_use_book_metadata_24,
+                                                 &icon_ik_list_view_24,
+                                                 &icon_ik_recently_opened_view_24,
+                                                 &icon_ik_finished_24,
+                                                 &icon_ik_series_24,
+                                                 &icon_ik_genre_24,
+                                                 &icon_ik_book_24,
+                                                 &icon_ik_images_24,
+                                                 &icon_ik_file_24,
+                                                 &icon_ik_markdown_24};
+    item.icon = fui::bitmapFromIcon(*icons[row]);
+  }
   if (row == 1) {
     item.value = SETTINGS.libraryListExpanded ? tr(STR_LIBRARY_EXPANDED) : tr(STR_COMPACT);
     return;
@@ -187,6 +201,10 @@ void LibrarySettingsActivity::provideRow(void*, const uint16_t row, fui::ListIte
       item.toggleChecked = SETTINGS.libraryShowMarkdown;
       break;
   }
+  if (GUI.usesIconSwitches()) {
+    item.toggle = false;
+    item.valueIcon = uiSwitchBitmap(item.toggleChecked);
+  }
 }
 
 void LibrarySettingsActivity::buildScreen(UiApp::ScreenType& screen) {
@@ -210,9 +228,18 @@ void LibrarySettingsActivity::buildScreen(UiApp::ScreenType& screen) {
   props.headerText.bold = true;
   props.rtl = I18N.isRightToLeft();
   props.rowStyles = screen.theme().listRow;
-  props.rowStyles.selected.background = fui::Paint::dither(fui::Color::LightGray);
-  props.rowStyles.selected.foreground = fui::Paint::solid(fui::Color::Black);
-  props.rowStyles.active = props.rowStyles.selected;
+  if (GUI.usesIconSwitches()) {
+    // inktea: 56 px framed rows with an 8 px gap and an icon each; headings are plain 17 px text.
+    props.rowHeight = 56;
+    props.rowGap = 8;
+    props.textGap = 12;
+    props.valueInset = 8;
+    props.headerText = screen.theme().smallText;
+  } else {
+    props.rowStyles.selected.background = fui::Paint::dither(fui::Color::LightGray);
+    props.rowStyles.selected.foreground = fui::Paint::solid(fui::Color::Black);
+    props.rowStyles.active = props.rowStyles.selected;
+  }
   listNav.selected = showSelection ? selection : -1;
   listNav.top = topIndex;
   listNav.syncToProps(screen.body(), props.rowHeight, props.rowGap, ROW_COUNT, props);

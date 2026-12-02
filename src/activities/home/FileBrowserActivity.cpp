@@ -38,6 +38,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/themes/minimal/MinimalTheme.h"
 #include "fontIds.h"
@@ -1481,7 +1482,7 @@ void FileBrowserActivity::buildListScreen(UiApp::ScreenType& screen) {
 
   if (mode == Mode::PickDirectory && mappedInput.hasTouchHardware()) {
     const auto& theme = screen.theme();
-    const int16_t height = std::max(theme.rowHeight, theme.minTouchSize);
+    const int16_t height = GUI.libraryChrome() ? 48 : std::max(theme.rowHeight, theme.minTouchSize);
     const auto actions = screen.takeBottom(static_cast<int16_t>(height + metrics.verticalSpacing));
     fui::ButtonProps select;
     select.label = tr(STR_SELECT);
@@ -1502,7 +1503,14 @@ void FileBrowserActivity::buildListScreen(UiApp::ScreenType& screen) {
   {
     const int pathLineHeight = renderer.getLineHeight(SMALL_FONT_ID);
     const fui::Rect band = screen.takeBottom(static_cast<int16_t>(pathLineHeight + metrics.verticalSpacing));
-    screen.target().fill(fui::Rect{band.x, band.y, band.width, 3}, fui::Paint::solid(fui::Color::Black));
+    // inktea: a 1 px rule inset by the side padding instead of the full-width 3 px one.
+    if (GUI.libraryChrome()) {
+      screen.target().fill(fui::Rect{static_cast<int16_t>(band.x + metrics.contentSidePadding), band.y,
+                                     static_cast<int16_t>(band.width - 2 * metrics.contentSidePadding), 1},
+                           fui::Paint::solid(fui::Color::Black));
+    } else {
+      screen.target().fill(fui::Rect{band.x, band.y, band.width, 3}, fui::Paint::solid(fui::Color::Black));
+    }
     const int pathY =
         band.y + metrics.verticalSpacing / 2 + (band.height - metrics.verticalSpacing / 2 - pathLineHeight) / 2;
     const int pathMaxWidth = band.width - metrics.contentSidePadding * 2;
@@ -1535,7 +1543,13 @@ void FileBrowserActivity::buildListScreen(UiApp::ScreenType& screen) {
             ? tr(STR_MEMORY_ERROR)
             : (fileListReadFailed ? tr(STR_ERROR_GENERAL_FAILURE)
                                   : (mode == Mode::PickFirmware ? tr(STR_NO_BIN_FILES) : tr(STR_NO_FILES_FOUND)));
-    screen.centeredText(emptyMessage, screen.theme().bodyText);
+    const fui::Rect body = screen.body();
+    const bool plainEmpty = mode == Mode::PickFirmware || fileListMemoryLimited || fileListReadFailed;
+    if (!GUI.libraryChrome() || plainEmpty ||
+        !GUI.drawEmptyState(renderer, Rect{body.x, body.y, body.width, body.height}, &icon_ik_files_56, emptyMessage,
+                            nullptr)) {
+      screen.centeredText(emptyMessage, screen.theme().bodyText);
+    }
     return;
   }
 
@@ -1544,6 +1558,7 @@ void FileBrowserActivity::buildListScreen(UiApp::ScreenType& screen) {
   const auto rowType = twoLineRows ? UiListRowType::WithSubtitle : UiListRowType::SingleLine;
   props.labelText = screen.theme().bodyText;
   props.labelText.maxLines = twoLineRows ? 2 : 1;
+  if (GUI.libraryChrome()) props.valueText = screen.theme().smallText;
   const fui::Rect listRect = screen.body();
   const auto rows = configureUiList(props, screen.theme(), listRect, rowType);
   visibleRows = rows > 0 ? rows : 1;

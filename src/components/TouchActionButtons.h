@@ -28,10 +28,17 @@ struct Layout {
 
 Layout vertical(Rect container, uint8_t count, int buttonHeight = kDefaultHeight, int gap = kDefaultGap);
 
+// Side-by-side buttons (first on the left) filling the container's width.
+Layout horizontal(Rect container, uint8_t count, int buttonHeight = kDefaultHeight, int gap = 8);
+
 // Optional finger-placement margin; callers should keep it within half the gap between buttons.
 int indexAt(const Layout& layout, int x, int y, int touchPadding = 0);
 
 void draw(const GfxRenderer& renderer, const Layout& layout, const char* const* labels, int primaryIndex = -1,
           int selectedIndex = -1, int fontId = 0);
+
+// Framed buttons (2 px, radius 16; 3 px when selected), as drawn by themes with optionPopupFramed.
+void drawFramed(const GfxRenderer& renderer, const Layout& layout, const char* const* labels, int primaryIndex = -1,
+                int selectedIndex = -1, int fontId = 0);
 
 }  // namespace TouchActionButtons

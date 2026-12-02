@@ -24,6 +24,21 @@ Layout vertical(const Rect container, const uint8_t count, const int buttonHeigh
   return result;
 }
 
+Layout horizontal(const Rect container, const uint8_t count, const int buttonHeight, const int gap) {
+  Layout result;
+  result.container = container;
+  result.count = std::min<uint8_t>(count, static_cast<uint8_t>(kMaxButtons));
+  if (result.count == 0 || container.width <= 0 || container.height <= 0) return result;
+
+  const int safeGap = std::max(0, gap);
+  const int width = std::max(1, (container.width - safeGap * (result.count - 1)) / result.count);
+  const int height = std::max(1, buttonHeight);
+  for (uint8_t i = 0; i < result.count; ++i) {
+    result.buttons[i] = Rect{container.x + i * (width + safeGap), container.y, width, height};
+  }
+  return result;
+}
+
 int indexAt(const Layout& layout, const int x, const int y, const int touchPadding) {
   const int padding = std::max(0, touchPadding);
   for (uint8_t i = 0; i < layout.count; ++i) {
@@ -53,6 +68,24 @@ void draw(const GfxRenderer& renderer, const Layout& layout, const char* const* 
     const int textWidth = renderer.getTextWidth(fontId, label, style);
     const int textY = button.y + (button.height - renderer.getLineHeight(fontId)) / 2;
     renderer.drawText(fontId, button.x + (button.width - textWidth) / 2, textY, label, !selected, style);
+  }
+}
+
+void drawFramed(const GfxRenderer& renderer, const Layout& layout, const char* const* labels, const int primaryIndex,
+                const int selectedIndex, int fontId) {
+  if (labels == nullptr) return;
+  if (fontId == 0) fontId = UI_10_FONT_ID;
+
+  for (uint8_t i = 0; i < layout.count; ++i) {
+    const Rect& button = layout.buttons[i];
+    renderer.drawRoundedRect(button.x, button.y, button.width, button.height,
+                             static_cast<int>(i) == selectedIndex ? 3 : 2, 16, true);
+    const char* label = labels[i] != nullptr ? labels[i] : "";
+    const EpdFontFamily::Style style =
+        static_cast<int>(i) == primaryIndex ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const int textWidth = renderer.getTextWidth(fontId, label, style);
+    const int textY = button.y + (button.height - renderer.getLineHeight(fontId)) / 2;
+    renderer.drawText(fontId, button.x + (button.width - textWidth) / 2, textY, label, true, style);
   }
 }
 

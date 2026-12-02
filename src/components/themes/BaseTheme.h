@@ -201,6 +201,9 @@ struct ThemeMetrics {
   int textFieldNormalThickness;
   int textFieldCursorThickness;
   int textFieldLineEndOffset;
+
+  // Option pop-ups: framed rows, left-aligned labels and side-by-side action buttons (inktea).
+  bool optionPopupFramed = false;
 };
 
 enum UIIcon {

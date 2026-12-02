@@ -1168,8 +1168,12 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
 
 #if CROSSINK_APP_CAP_TOUCH
   const bool touchActionStyle = gpio.hasTouch() && primaryOptionIndex >= 0 && options.size() == 2;
-  const int itemSpacing = touchActionStyle ? TouchActionButtons::kDefaultGap : metrics.optionPopupItemSpacing;
+  const bool horizontalActions = metrics.optionPopupFramed && touchActionStyle;
+  const int itemSpacing = horizontalActions  ? 8
+                          : touchActionStyle ? TouchActionButtons::kDefaultGap
+                                             : metrics.optionPopupItemSpacing;
 #else
+  const bool horizontalActions = false;
   const int itemSpacing = metrics.optionPopupItemSpacing;
 #endif
   const int innerPadding = metrics.optionPopupInnerPadding;
@@ -1182,8 +1186,9 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
   const int noteLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int noteHeight = hasNote ? noteLineHeight * 2 + metrics.optionPopupTitleGap : 0;
 #if CROSSINK_APP_CAP_TOUCH
-  const int rowHeight =
-      touchActionStyle ? TouchActionButtons::kDefaultHeight : optionLineHeight + selectionVPadding * 2;
+  const int rowHeight = horizontalActions  ? 48
+                        : touchActionStyle ? TouchActionButtons::kDefaultHeight
+                                           : optionLineHeight + selectionVPadding * 2;
 #else
   const int rowHeight = optionLineHeight + selectionVPadding * 2;
 #endif
@@ -1221,10 +1226,13 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
   // Reserve the narrow scroll gutter up front. A wrapped title may reduce the
   // number of visible options, so deciding this after title layout would make
   // the draw and cached touch geometry disagree.
-  const int dialogW = std::min((maxTextWidth + innerPadding * 2 + selectionHPadding * 2 + metrics.scrollBarWidth +
-                                metrics.scrollBarRightOffset + selectionHPadding) *
-                                   12 / 10,
-                               pageWidth - metrics.optionPopupDialogSideMargin * 2);
+  int dialogW = std::min((maxTextWidth + innerPadding * 2 + selectionHPadding * 2 + metrics.scrollBarWidth +
+                          metrics.scrollBarRightOffset + selectionHPadding) *
+                             12 / 10,
+                         pageWidth - metrics.optionPopupDialogSideMargin * 2);
+  if (metrics.optionPopupFramed) {
+    dialogW = pageWidth - 2 * (metrics.optionPopupDialogSideMargin + (horizontalActions ? 16 : 0));
+  }
   const int titleContentWidth = std::max(1, dialogW - innerPadding * 2);
   const int maxTitleLines =
       std::max(1, (maxDialogH - innerPadding * 2 - metrics.optionPopupTitleGap - noteHeight - rowHeight - footerSpace) /
@@ -1242,7 +1250,7 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
       firstOptionIndex < 0 ? centeredStart : std::clamp(firstOptionIndex, 0, optionCount - maxVisibleOptions);
   const int visibleEnd = visibleStart + maxVisibleOptions;
   const int visibleCount = visibleEnd - visibleStart;
-  const int listHeight = rowHeight * visibleCount + itemSpacing * (visibleCount - 1);
+  const int listHeight = horizontalActions ? rowHeight : rowHeight * visibleCount + itemSpacing * (visibleCount - 1);
   const bool hasHiddenOptions = visibleCount < optionCount;
   const int scrollBarGutter =
       hasHiddenOptions ? metrics.scrollBarWidth + metrics.scrollBarRightOffset + selectionHPadding : 0;
@@ -1271,7 +1279,9 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
 
   for (const auto& line : titleLines) {
     const int lineWidth = renderer.getTextWidth(UI_12_FONT_ID, line.c_str(), EpdFontFamily::BOLD);
-    renderer.drawText(UI_12_FONT_ID, dialogX + (dialogW - lineWidth) / 2, y, line.c_str(), true, EpdFontFamily::BOLD);
+    const int lineX = metrics.optionPopupFramed && !horizontalActions ? dialogX + innerPadding + 2
+                                                                      : dialogX + (dialogW - lineWidth) / 2;
+    renderer.drawText(UI_12_FONT_ID, lineX, y, line.c_str(), true, EpdFontFamily::BOLD);
     y += titleLineHeight;
   }
 
@@ -1351,7 +1361,16 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
     const int secondaryOffset = primaryOffset == 0 ? 1 : 0;
     const char* labels[] = {options[visibleStart + primaryOffset], options[visibleStart + secondaryOffset]};
     const int selectedVisualIndex = safeSelectedIndex == primaryOptionIndex ? 0 : 1;
-    TouchActionButtons::draw(renderer, actionLayout, labels, 0, saveFocused ? -1 : selectedVisualIndex, optionFontId);
+    if (horizontalActions) {
+      // Cancel on the left, the confirming (bold) action on the right.
+      const auto sideBySide =
+          TouchActionButtons::horizontal(Rect{itemRectX, y, itemRectW, listHeight}, 2, rowHeight, itemSpacing);
+      const char* ordered[] = {labels[1], labels[0]};
+      TouchActionButtons::drawFramed(renderer, sideBySide, ordered, 1, saveFocused ? -1 : 1 - selectedVisualIndex,
+                                     optionFontId);
+    } else {
+      TouchActionButtons::draw(renderer, actionLayout, labels, 0, saveFocused ? -1 : selectedVisualIndex, optionFontId);
+    }
   } else
 #endif
   {
@@ -1362,7 +1381,9 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
       const bool selected = !disabled && !saveFocused && optionIndex == safeSelectedIndex;
       const char* labelText = options[optionIndex];
 
-      if (metrics.optionPopupDrawAllRows || selected) {
+      if (metrics.optionPopupFramed) {
+        renderer.drawRoundedRect(itemRectX, itemY, itemRectW, rowHeight, selected ? 3 : 1, 12, true);
+      } else if (metrics.optionPopupDrawAllRows || selected) {
         Color rowColor;
         if (selected) {
           rowColor = metrics.optionPopupSelectionLight ? Color::LightGray : Color::Black;
@@ -1379,7 +1400,7 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
       const auto style = primaryOptionIndex == optionIndex ? EpdFontFamily::BOLD : optionStyle;
       const int textW = renderer.getTextWidth(optionFontId, labelText, style);
       const int textY = itemY + (rowHeight - optionLineHeight) / 2;
-      const int textX = itemRectX + (itemRectW - textW) / 2;
+      const int textX = metrics.optionPopupFramed ? itemRectX + selectionHPadding : itemRectX + (itemRectW - textW) / 2;
       // Unselected items: text is dark (invert=true means draw on white bg).
       // Selected on dark bg: text must be white (invert=false).
       // Selected on light bg: text stays dark (invert=true).
