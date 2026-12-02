@@ -30,6 +30,7 @@
 #include "SettingsList.h"
 #include "StablePageSelectionModel.h"
 #include "activities/reader/ControlsOptionsActivity.h"
+#include "activities/settings/JapaneseDictionariesActivity.h"
 #include "activities/settings/StatusBarSettingsActivity.h"
 #include "util/ImageDisplayMode.h"
 #if CROSSINK_SCALABLE_FONTS
@@ -44,6 +45,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "components/icons/keyboardIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/touchHeaderIcons.h"
@@ -379,6 +381,117 @@ void drawDualReaderSliderRows(fui::Screen<MaxInteractions>& screen, const Reader
   screen.spacer(bottomPadding);
 }
 
+// inktea: the 24 px glyph in front of a drawer row (approved icon set). nullptr = no glyph.
+const freeink::Icon* drawerRowIcon(const ReaderDrawerCatalogItem row) {
+  using Item = ReaderDrawerCatalogItem;
+  switch (row) {
+    case Item::ReaderFont:
+      return &icon_ik_font_options_24;
+    case Item::PublisherFonts:
+      return &icon_ik_publisher_fonts_24;
+    case Item::DictionaryFont:
+    case Item::BookDictionary:
+    case Item::JpDictionaries:
+      return &icon_ik_dictionary_24;
+    case Item::Spacing:
+    case Item::ExtraSpacing:
+      return &icon_ik_line_word_spacing_24;
+    case Item::TextAa:
+    case Item::TwoToneTextAa:
+      return &icon_ik_text_anti_aliasing_24;
+    case Item::OnePassTextAa:
+      return &icon_ik_one_pass_text_smoothing_24;
+    case Item::TextDarkness:
+      return &icon_ik_text_darkness_24;
+    case Item::Focus:
+      return &icon_ik_focus_reading_24;
+    case Item::GuideDots:
+    case Item::RuledLines:
+      return &icon_ik_ruled_lines_24;
+    case Item::Margins:
+      return &icon_ik_screen_margins_24;
+    case Item::Orientation:
+      return &icon_ik_orientation_24;
+    case Item::Alignment:
+    case Item::ForceIndents:
+      return &icon_ik_paragraph_alignment_24;
+    case Item::Images:
+      return &icon_ik_images_24;
+    case Item::Hyphenation:
+      return &icon_ik_hyphenation_24;
+    case Item::PublisherPages:
+      return &icon_ik_publisher_page_numbers_24;
+    case Item::EmbeddedStyle:
+      return &icon_ik_embedded_style_24;
+    case Item::Lookup:
+      return &icon_ik_search_24;
+    case Item::LookupHistory:
+      return &icon_ik_lookup_history_24;
+    case Item::JpStudyWords:
+      return &icon_ik_japanese_study_words_24;
+    case Item::SelectChapter:
+      return &icon_ik_select_chapter_24;
+    case Item::GoToPercent:
+      return &icon_ik_go_to_2_24;
+    case Item::GoToStablePage:
+      return &icon_ik_go_to_24;
+    case Item::AutoPageTurn:
+      return &icon_ik_quick_actions_24;
+    case Item::ReadingStats:
+    case Item::TrackBookStats:
+      return &icon_ik_reading_stats_24;
+    case Item::Footnotes:
+      return &icon_ik_release_notes_24;
+    case Item::BookmarkToggle:
+      return &icon_ik_add_bookmark_24;
+    case Item::ViewBookmarks:
+      return &icon_ik_saved_bookmark_24;
+    case Item::DeleteBookmarks:
+    case Item::DeleteStats:
+      return &icon_ik_delete_24;
+    case Item::SaveClipping:
+      return &icon_ik_edit_24;
+    case Item::ViewClippings:
+      return &icon_ik_saved_24;
+    case Item::SyncProgress:
+    case Item::NearbyPositionSync:
+    case Item::SendNearbyBook:
+      return &icon_ik_sync_24;
+    case Item::Screenshot:
+      return &icon_ik_take_screenshot_24;
+    case Item::DisplayQr:
+      return &icon_ik_show_page_as_qr_24;
+    case Item::StatusBar:
+      return &icon_ik_status_bars_24;
+    case Item::Controls:
+      return &icon_ik_controls_24;
+    case Item::BookWordHoldAction:
+    case Item::JpTapLookup:
+      return &icon_ik_taps_gestures_24;
+    case Item::RenderMode:
+      return &icon_ik_epub_render_mode_24;
+    case Item::IndexingMethod:
+      return &icon_ik_indexing_method_24;
+    case Item::ToggleCompleted:
+      return &icon_ik_mark_as_finished_24;
+    case Item::ResetReadingPace:
+    case Item::ResetBookReaderSettings:
+      return &icon_ik_refresh_24;
+    case Item::DeleteCache:
+      return &icon_ik_delete_book_cache_24;
+    case Item::JpVertical:
+      return &icon_ik_vertical_japanese_24;
+    case Item::JpFurigana:
+      return &icon_ik_japanese_24;
+    case Item::JpFuriganaSize:
+      return &icon_ik_furigana_size_24;
+    case Item::TtfRendering:
+      return &icon_ik_advanced_24;
+    default:
+      return nullptr;
+  }
+}
+
 void setDrawerSelectionStyle(fui::StyleSet& styles) {
   styles = fui::defaultListRowStyles();
   styles.selected.background = fui::Paint::dither(fui::Color::LightGray);
@@ -511,7 +624,9 @@ void EpubReaderDrawerActivity::onEnter() {
 
   const ReaderDrawerCatalog catalog = makeReaderDrawerCatalog(
       {hasFootnotes, hasDictionary, hasBookmarks, hasClippings, showReadingPaceReset, stablePageCount > 0,
-       !mappedInput.hasTouchHardware(), globalStatsEnabled, bookStatsEnabled, japaneseBook});
+       !mappedInput.hasTouchHardware(), globalStatsEnabled, bookStatsEnabled, japaneseBook,
+       GUI.drawerStyle().extraRows && japaneseBook, GUI.drawerStyle().extraRows});
+  japaneseTabShown = GUI.drawerStyle().extraRows && japaneseBook;
   for (size_t tab = 0; tab < rootRows.size(); ++tab) {
     rootRows[tab].reserve(catalog[tab].count);
     rootRows[tab].assign(catalog[tab].items.begin(), catalog[tab].items.begin() + catalog[tab].count);
@@ -1084,18 +1199,31 @@ void EpubReaderDrawerActivity::drawButtonBookHeader() {
 
 void EpubReaderDrawerActivity::buildTabBar(UiApp::ScreenType& screen, const fui::Rect rect, const bool drawBottomRule) {
   const DrawerStyle ds = GUI.drawerStyle();
-  const std::array<fui::BitmapRef, READER_DRAWER_TAB_COUNT> icons = {
-      fui::bitmapFromIcon(icon_case_sensitive_32), fui::bitmapFromIcon(icon_text_align_start_24),
-      fui::bitmapFromIcon(icon_ellipsis_24), fui::bitmapFromIcon(icon_bookmark_24), fui::bitmapFromIcon(icon_cog_24)};
+  std::array<fui::BitmapRef, READER_DRAWER_TAB_COUNT> icons = {fui::bitmapFromIcon(icon_case_sensitive_32),
+                                                               fui::bitmapFromIcon(icon_text_align_start_24),
+                                                               fui::bitmapFromIcon(icon_ellipsis_24),
+                                                               fui::bitmapFromIcon(icon_bookmark_24),
+                                                               fui::bitmapFromIcon(icon_cog_24),
+                                                               fui::bitmapFromIcon(icon_ik_japanese_24)};
+  if (ds.iconTabs) {
+    // The redesign's glyphs: Text keeps the Aa mark, Book settings is the scalloped gear.
+    icons[static_cast<size_t>(ReaderDrawerTab::Layout)] = fui::bitmapFromIcon(icon_ik_tab_layout_28);
+    icons[static_cast<size_t>(ReaderDrawerTab::More)] = fui::bitmapFromIcon(icon_ik_tab_go_28);
+    icons[static_cast<size_t>(ReaderDrawerTab::Location)] = fui::bitmapFromIcon(icon_ik_tab_bookmark_28);
+    icons[static_cast<size_t>(ReaderDrawerTab::Settings)] = fui::bitmapFromIcon(icon_ik_book_settings_28);
+  }
+  ReaderDrawerTab order[READER_DRAWER_TAB_COUNT]{};
+  const size_t tabCount = readerDrawerTabOrder(japaneseTabShown, order);
   std::array<fui::TabItem, READER_DRAWER_TAB_COUNT> tabs{};
-  for (size_t i = 0; i < tabs.size(); ++i) {
-    tabs[i].icon = icons[i];
-    tabs[i].value = static_cast<int16_t>(i);
-    tabs[i].selected = static_cast<size_t>(state.tab) == i;
+  for (size_t i = 0; i < tabCount; ++i) {
+    const size_t id = static_cast<size_t>(order[i]);
+    tabs[i].icon = icons[id];
+    tabs[i].value = static_cast<int16_t>(id);
+    tabs[i].selected = static_cast<size_t>(state.tab) == id;
   }
   fui::TabBarProps props;
   props.tabs = tabs.data();
-  props.count = static_cast<uint8_t>(tabs.size());
+  props.count = static_cast<uint8_t>(tabCount);
   props.action = ACTION_TAB;
   props.inputMask = fui::InputTouch;
   props.tabStyles = fui::plainStyles();
@@ -1193,10 +1321,31 @@ void EpubReaderDrawerActivity::buildRows(UiApp::ScreenType& screen) {
     props.valueText = screen.theme().smallText;
     if (buttonDevice) props.minTouchSize = rowHeight;
     setDrawerSelectionStyle(props.styles);
+    const DrawerStyle ds = GUI.drawerStyle();
+    const bool iconSwitch =
+        ds.framedRows && GUI.usesIconSwitches() && state.pane == ReaderDrawerPane::Root && rowIsToggle(row);
+    if (ds.framedRows) {
+      // inktea: white rows with a 1 px frame; a row selected with the buttons gets the 3 px focus frame.
+      props.styles = screen.theme().listRow;
+      props.sidePadding = 14;
+    }
+    if (ds.rowIcons && state.pane == ReaderDrawerPane::Root) {
+      if (const freeink::Icon* glyph = drawerRowIcon(row)) props.icon = fui::bitmapFromIcon(*glyph);
+    }
     props.state = isReaderDrawerRowFocused(buttonFocusActive, state.selectedIndex, static_cast<int16_t>(top + i))
                       ? fui::StateSelected
                       : fui::StateNormal;
-    if (state.pane == ReaderDrawerPane::Root && rowIsToggle(row)) {
+    if (iconSwitch) {
+      props.drawChevron = false;
+      props.value = nullptr;
+      const fui::Rect rowBounds{screen.body().x, screen.body().y, screen.body().width, rowHeight};
+      screen.settingRow(props, buttonDevice ? rowHeight : 0);
+      const fui::BitmapRef& dot = *uiSwitchBitmap(rowToggleValue(row));
+      screen.target().bitmap(
+          fui::Rect{static_cast<int16_t>(rowBounds.right() - dot.width - 12),
+                    static_cast<int16_t>(rowBounds.y + (rowBounds.height - dot.height) / 2), dot.width, dot.height},
+          dot, fui::BitmapMode::Center);
+    } else if (state.pane == ReaderDrawerPane::Root && rowIsToggle(row)) {
       fui::ToggleRowProps toggle;
       toggle.row = props;
       toggle.checked = rowToggleValue(row);
@@ -1911,6 +2060,19 @@ void EpubReaderDrawerActivity::activateRow(const RowId row) {
     case RowId::ResetBookReaderSettings:
       closeAndReturn(false, EpubReaderMenuAction::RESET_BOOK_READER_SETTINGS);
       return;
+    case RowId::OnePassTextAa:
+    case RowId::JpVertical:
+    case RowId::JpFurigana:
+    case RowId::JpFuriganaSize:
+    case RowId::JpTapLookup:
+      editGlobalSetting(row);
+      return;
+    case RowId::JpDictionaries:
+      commitSettings();
+      if (auto dictionaries = makeUniqueNoThrow<JapaneseDictionariesActivity>(renderer, mappedInput)) {
+        startActivityForResult(std::move(dictionaries), [this](const ActivityResult&) { requestUpdate(); });
+      }
+      return;
     case RowId::TextAa:
     case RowId::TwoToneTextAa:
     case RowId::Focus:
@@ -1994,6 +2156,41 @@ void EpubReaderDrawerActivity::activateRow(const RowId row) {
       return;
   }
   closeAndReturn(false, action, !mappedInput.hasTouchHardware());
+}
+
+void EpubReaderDrawerActivity::editGlobalSetting(const RowId row) {
+  switch (row) {
+    case RowId::OnePassTextAa:
+      SETTINGS.onePassTextAa = SETTINGS.onePassTextAa ? 0 : 1;
+      renderer.setOnePassTextAa(SETTINGS.onePassTextAa);
+      break;
+    case RowId::JpVertical:
+      SETTINGS.verticalJapanese = static_cast<uint8_t>((SETTINGS.verticalJapanese + 1) % 3);
+      break;
+    case RowId::JpFurigana:
+      SETTINGS.showFurigana = SETTINGS.showFurigana ? 0 : 1;
+      break;
+    case RowId::JpFuriganaSize:
+      SETTINGS.furiganaSize = static_cast<uint8_t>((SETTINGS.furiganaSize + 1) % 4);
+      break;
+    case RowId::JpTapLookup:
+      SETTINGS.tapWordLookup = SETTINGS.tapWordLookup ? 0 : 1;
+      break;
+    default:
+      return;
+  }
+  // These are global settings no book overrides; save through the reader so its own overrides stay intact.
+  if (saveGlobalSettingsCallback) {
+    saveGlobalSettingsCallback(saveGlobalSettingsContext);
+  } else if (!SETTINGS.saveToFile()) {
+    LOG_ERR("ERDM", "Failed to persist global setting");
+  }
+  if (row == RowId::OnePassTextAa || row == RowId::JpTapLookup) {
+    markSettingChanged(ReaderSettingsChangeMask::NonLayout);
+  } else {
+    markSettingChanged(ReaderSettingsChangeMask::Relayout);
+  }
+  requestUpdate();
 }
 
 void EpubReaderDrawerActivity::toggleSetting(const RowId row) {
@@ -3056,15 +3253,19 @@ void EpubReaderDrawerActivity::loop() {
     buttonNavigator.onContinuous({down, down}, [this] { moveSelection(true, true); });
     buttonNavigator.onContinuous({up, up}, [this] { moveSelection(false, true); });
     if (state.pane == ReaderDrawerPane::Root) {
-      buttonNavigator.onRelease({right, right}, [this] { changeTab(adjacentReaderDrawerTab(state.tab, true)); });
-      buttonNavigator.onRelease({left, left}, [this] { changeTab(adjacentReaderDrawerTab(state.tab, false)); });
-      buttonNavigator.onContinuous({right, right}, [this] { changeTab(adjacentReaderDrawerTab(state.tab, true)); });
-      buttonNavigator.onContinuous({left, left}, [this] { changeTab(adjacentReaderDrawerTab(state.tab, false)); });
+      buttonNavigator.onRelease({right, right},
+                                [this] { changeTab(adjacentReaderDrawerTab(state.tab, true, japaneseTabShown)); });
+      buttonNavigator.onRelease({left, left},
+                                [this] { changeTab(adjacentReaderDrawerTab(state.tab, false, japaneseTabShown)); });
+      buttonNavigator.onContinuous({right, right},
+                                   [this] { changeTab(adjacentReaderDrawerTab(state.tab, true, japaneseTabShown)); });
+      buttonNavigator.onContinuous({left, left},
+                                   [this] { changeTab(adjacentReaderDrawerTab(state.tab, false, japaneseTabShown)); });
     }
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     if (!mappedInput.hasTouchHardware() && state.pane == ReaderDrawerPane::Root && !buttonFocusActive) {
-      changeTab(adjacentReaderDrawerTab(state.tab, true));
+      changeTab(adjacentReaderDrawerTab(state.tab, true, japaneseTabShown));
       return;
     }
     buttonFocusActive = true;
@@ -3230,6 +3431,18 @@ const char* EpubReaderDrawerActivity::rowLabel(const RowId row) const {
       return tr(STR_TWO_TONE_TEXT_AA);
     case RowId::TextAa:
       return tr(STR_TEXT_AA);
+    case RowId::OnePassTextAa:
+      return tr(STR_ONE_PASS_TEXT_AA);
+    case RowId::JpVertical:
+      return tr(STR_VERTICAL_JAPANESE);
+    case RowId::JpFurigana:
+      return tr(STR_FURIGANA);
+    case RowId::JpFuriganaSize:
+      return tr(STR_FURIGANA_SIZE);
+    case RowId::JpTapLookup:
+      return tr(STR_TAP_WORD_LOOKUP);
+    case RowId::JpDictionaries:
+      return tr(STR_JP_DICTIONARIES);
     case RowId::Focus:
       return tr(STR_FOCUS_READING);
     case RowId::GuideDots:
@@ -3458,6 +3671,13 @@ const char* EpubReaderDrawerActivity::rowValue(const RowId row, char* buffer, co
     case RowId::AutoPageTurn:
       std::snprintf(buffer, bufferSize, "%us", autoPageTurnIntervalSeconds);
       return buffer;
+    case RowId::JpVertical:
+      return SETTINGS.verticalJapanese == CrossPointSettings::VERTICAL_ALWAYS  ? tr(STR_ALWAYS)
+             : SETTINGS.verticalJapanese == CrossPointSettings::VERTICAL_NEVER ? tr(STR_NEVER)
+                                                                               : tr(STR_VERTICAL_AUTO_RTL);
+    case RowId::JpFuriganaSize:
+      std::snprintf(buffer, bufferSize, "%d%%", 40 + 10 * std::min<int>(SETTINGS.furiganaSize, 3));
+      return buffer;
     default:
       return nullptr;
   }
@@ -3465,6 +3685,9 @@ const char* EpubReaderDrawerActivity::rowValue(const RowId row, char* buffer, co
 
 bool EpubReaderDrawerActivity::rowIsToggle(const RowId row) const {
   switch (row) {
+    case RowId::OnePassTextAa:
+    case RowId::JpFurigana:
+    case RowId::JpTapLookup:
     case RowId::TrackBookStats:
     case RowId::TextAa:
     case RowId::TwoToneTextAa:
@@ -3511,6 +3734,12 @@ bool EpubReaderDrawerActivity::rowShowsNavigationCaret(const RowId row) const {
 
 bool EpubReaderDrawerActivity::rowToggleValue(const RowId row) const {
   switch (row) {
+    case RowId::OnePassTextAa:
+      return SETTINGS.onePassTextAa != 0;
+    case RowId::JpFurigana:
+      return SETTINGS.showFurigana != 0;
+    case RowId::JpTapLookup:
+      return SETTINGS.tapWordLookup != 0;
     case RowId::TrackBookStats:
       return bookStatsEnabled;
     case RowId::TwoToneTextAa:

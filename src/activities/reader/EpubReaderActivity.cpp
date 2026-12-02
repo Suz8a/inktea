@@ -5349,6 +5349,10 @@ bool EpubReaderActivity::restorePendingOverlay(const PendingOverlayResume& resum
   if (!epub || resume.overlay != PendingOverlayType::ReaderDrawer || resume.bookPath != epub->getPath()) return false;
   touchReaderDrawerState.tab =
       static_cast<ReaderDrawerTab>(std::min<uint8_t>(resume.tab, static_cast<uint8_t>(ReaderDrawerTab::Count) - 1));
+  // The Japanese tab exists only in the inktea theme and for Japanese books.
+  if (touchReaderDrawerState.tab == ReaderDrawerTab::Japanese && !(GUI.drawerStyle().extraRows && isJapaneseBook())) {
+    touchReaderDrawerState.tab = ReaderDrawerTab::Font;
+  }
   touchReaderDrawerState.pane = static_cast<ReaderDrawerPane>(resume.pane);
   touchReaderDrawerState.selectedIndex = resume.selectedIndex;
   restoreReaderDrawerScroll(touchReaderDrawerState, resume.scrollPosition);

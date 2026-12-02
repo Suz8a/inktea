@@ -38,13 +38,39 @@ enum class EpubReaderMenuAction : uint8_t {
   RESET_BOOK_READER_SETTINGS,
 };
 
-enum class ReaderDrawerTab : uint8_t { Font = 0, Layout = 1, More = 2, Location = 3, Settings = 4, Count };
+enum class ReaderDrawerTab : uint8_t {
+  Font = 0,
+  Layout = 1,
+  More = 2,
+  Location = 3,
+  Settings = 4,
+  Japanese = 5,
+  Count
+};
 
 constexpr size_t READER_DRAWER_TAB_COUNT = static_cast<size_t>(ReaderDrawerTab::Count);
-constexpr ReaderDrawerTab adjacentReaderDrawerTab(const ReaderDrawerTab tab, const bool forward) {
-  const size_t current = static_cast<size_t>(tab);
-  return static_cast<ReaderDrawerTab>((current + (forward ? 1 : READER_DRAWER_TAB_COUNT - 1)) %
-                                      READER_DRAWER_TAB_COUNT);
+// Tabs in display order. The Japanese tab (inktea, Japanese books only) sits after Layout; every other order is the
+// enum order.
+constexpr size_t readerDrawerTabOrder(const bool japaneseTab, ReaderDrawerTab* out) {
+  size_t n = 0;
+  out[n++] = ReaderDrawerTab::Font;
+  out[n++] = ReaderDrawerTab::Layout;
+  if (japaneseTab) out[n++] = ReaderDrawerTab::Japanese;
+  out[n++] = ReaderDrawerTab::More;
+  out[n++] = ReaderDrawerTab::Location;
+  out[n++] = ReaderDrawerTab::Settings;
+  return n;
+}
+
+constexpr ReaderDrawerTab adjacentReaderDrawerTab(const ReaderDrawerTab tab, const bool forward,
+                                                  const bool japaneseTab = false) {
+  ReaderDrawerTab order[READER_DRAWER_TAB_COUNT]{};
+  const size_t count = readerDrawerTabOrder(japaneseTab, order);
+  size_t current = 0;
+  for (size_t i = 0; i < count; ++i) {
+    if (order[i] == tab) current = i;
+  }
+  return order[(current + (forward ? 1 : count - 1)) % count];
 }
 constexpr uint16_t READER_AUTO_PAGE_TURN_MIN_SECONDS = 5;
 constexpr uint16_t READER_AUTO_PAGE_TURN_MAX_SECONDS = 120;
@@ -159,6 +185,12 @@ enum class ReaderDrawerCatalogItem : uint8_t {
   SendNearbyBook,
   BookWordHoldAction,
   JpStudyWords,
+  OnePassTextAa,
+  JpVertical,
+  JpFurigana,
+  JpFuriganaSize,
+  JpTapLookup,
+  JpDictionaries,
 };
 
 struct ReaderDrawerAvailability {
@@ -172,6 +204,8 @@ struct ReaderDrawerAvailability {
   bool globalStatsEnabled = true;
   bool bookStatsEnabled = true;
   bool japaneseBook = false;
+  bool japaneseTab = false;       // inktea: the Japanese tab
+  bool onePassSmoothing = false;  // inktea: One-Pass Text Smoothing under Text Anti-Aliasing
 };
 
 struct ReaderDrawerTabCatalog {
@@ -193,6 +227,7 @@ constexpr ReaderDrawerCatalog makeReaderDrawerCatalog(const ReaderDrawerAvailabi
   font.add(ReaderDrawerCatalogItem::DictionaryFont);
   font.add(ReaderDrawerCatalogItem::Spacing);
   font.add(ReaderDrawerCatalogItem::TextAa);
+  if (available.onePassSmoothing) font.add(ReaderDrawerCatalogItem::OnePassTextAa);
 #if FREEINK_DEVICE_EEGO_A4
   font.add(ReaderDrawerCatalogItem::TwoToneTextAa);
 #endif
@@ -211,6 +246,16 @@ constexpr ReaderDrawerCatalog makeReaderDrawerCatalog(const ReaderDrawerAvailabi
   layout.add(ReaderDrawerCatalogItem::ExtraSpacing);
   layout.add(ReaderDrawerCatalogItem::ForceIndents);
   layout.add(ReaderDrawerCatalogItem::EmbeddedStyle);
+
+  auto& japanese = catalog[static_cast<size_t>(ReaderDrawerTab::Japanese)];
+  if (available.japaneseTab) {
+    japanese.add(ReaderDrawerCatalogItem::JpVertical);
+    japanese.add(ReaderDrawerCatalogItem::JpFurigana);
+    japanese.add(ReaderDrawerCatalogItem::JpFuriganaSize);
+    japanese.add(ReaderDrawerCatalogItem::JpTapLookup);
+    japanese.add(ReaderDrawerCatalogItem::JpDictionaries);
+    japanese.add(ReaderDrawerCatalogItem::JpStudyWords);
+  }
 
   auto& more = catalog[static_cast<size_t>(ReaderDrawerTab::More)];
   if (available.hasDictionary) {

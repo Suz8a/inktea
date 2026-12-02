@@ -214,6 +214,7 @@ class EpubReaderDrawerActivity final : public Activity {
   void* saveReaderSettingsContext = nullptr;
   SaveBookWordHoldAction saveBookWordHoldAction = nullptr;
   bool japaneseBook = false;
+  bool japaneseTabShown = false;  // inktea: the Japanese tab is in the tab bar
   uint8_t bookWordHoldAction = CrossPointSettings::WORD_HOLD_USE_GLOBAL;
   SaveGlobalSettingsCallback saveGlobalSettingsCallback = nullptr;
   void* saveGlobalSettingsContext = nullptr;
@@ -280,6 +281,8 @@ class EpubReaderDrawerActivity final : public Activity {
   void openPane(ReaderDrawerPane pane);
   void closePane();
   void changeTab(ReaderDrawerTab tab);
+  // inktea rows that edit a global setting (One-Pass Text Smoothing and the Japanese tab).
+  void editGlobalSetting(RowId row);
   void closeAndReturn(bool cancelled, EpubReaderMenuAction action = EpubReaderMenuAction::GO_HOME,
                       bool reopenDrawer = true);
   void commitSettings();

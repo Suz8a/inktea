@@ -383,6 +383,10 @@ LookupPanelStyle InkteaTheme::lookupPanelStyle() const {
 DrawerStyle InkteaTheme::drawerStyle() const {
   DrawerStyle style;
   style.underlineTabs = true;
+  style.framedRows = true;
+  style.rowIcons = true;
+  style.iconTabs = true;
+  style.extraRows = true;
   return style;
 }
 

@@ -95,6 +95,13 @@ struct DrawerStyle {
   int ruleWidth = 3;
   // Selected drawer tab: false = filled pill (today), true = bold underline.
   bool underlineTabs = false;
+  // inktea: framed rows (1 px outline, radius 12) with a 24 px icon, switches drawn as dots, and the redesign's
+  // drawer glyph set for the tabs.
+  bool framedRows = false;
+  bool rowIcons = false;
+  bool iconTabs = false;
+  // inktea: the Japanese tab (Japanese books only) and the One-Pass Text Smoothing row in the Text tab.
+  bool extraRows = false;
 };
 
 // Which sleep wallpaper a theme is asked to draw (BaseTheme::drawSleepWallpaper).
