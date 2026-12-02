@@ -115,7 +115,10 @@ void JapaneseDictionariesActivity::render(RenderLock&&) {
   rowHeight_ = std::max(metrics.listRowHeight, renderer.getLineHeight(font) + 16);
   arrowWidth_ = rowHeight_;
   arrowsLeft_ = width - side - 2 * arrowWidth_;
-  if (items.empty()) {
+  if (items.empty() &&
+      !GUI.drawEmptyState(renderer,
+                          Rect{0, y, width, renderer.getScreenHeight() - UITheme::getButtonHintsReserve(renderer) - y},
+                          &icon_ik_book_56, tr(STR_JP_DICT_NOT_INSTALLED), tr(STR_INKTEA_EMPTY_DICT_HINT))) {
     renderer.drawText(font, side, y + 8, tr(STR_JP_DICT_NOT_INSTALLED), true);
   }
   if (UITheme::isInktea()) {

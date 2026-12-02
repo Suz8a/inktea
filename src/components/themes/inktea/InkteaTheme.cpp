@@ -220,7 +220,7 @@ void drawTodayLine(const GfxRenderer& renderer, const Rect& card, const int y, c
   DailyReadingStats::secondsFor(readingStatsDayIndex(now.date), todaySeconds);
   char value[32];
   if (todaySeconds == 0) {
-    snprintf(value, sizeof(value), "0 min");
+    snprintf(value, sizeof(value), tr(STR_SLEEP_TIMER_VALUE_FORMAT), 0u);
   } else {
     BookReadingStats::formatDuration(todaySeconds, value, sizeof(value));
   }

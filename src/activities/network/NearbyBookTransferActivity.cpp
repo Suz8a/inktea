@@ -864,6 +864,10 @@ void NearbyBookTransferActivity::render(RenderLock&&) {
       const int x = safe.x + 24;
       const int w = safe.width - 48;
       const int top = centerY - 110;
+      const char* exists = tr(STR_INKTEA_FILE_EXISTS);
+      const int existsW = renderer.getTextWidth(UI_10_FONT_ID, exists, EpdFontFamily::BOLD);
+      renderer.drawText(UI_10_FONT_ID, x + (w - existsW) / 2, top - 12 - renderer.getLineHeight(UI_10_FONT_ID), exists,
+                        true, EpdFontFamily::BOLD);
       renderer.drawRoundedRect(x, top, w, 44, 2, 12, true);
       const std::string name = renderer.truncatedText(SMALL_FONT_ID, offeredFileName_.c_str(), w - 24);
       const int nw = renderer.getTextWidth(SMALL_FONT_ID, name.c_str());
