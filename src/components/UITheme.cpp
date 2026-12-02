@@ -21,6 +21,7 @@
 #include "RecentBooksStore.h"
 #include "components/themes/BaseTheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
+#include "components/themes/inktea/InkteaTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
@@ -98,6 +99,8 @@ bool UITheme::supportsCoverGrid() {
 #endif
 }
 
+bool UITheme::isInktea() { return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::INKTEA; }
+
 bool UITheme::hasCoverGridHome() {
   return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::COVER_GRID && supportsCoverGrid();
 }
@@ -143,10 +146,15 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<DashboardTheme>();
       currentMetrics = &DashboardMetrics::values;
       break;
+    case CrossPointSettings::UI_THEME::INKTEA:
+      LOG_DBG("UI", "Using inktea theme");
+      currentTheme = std::make_unique<InkteaTheme>();
+      currentMetrics = &InkteaMetrics::values;
+      break;
     default:
-      LOG_ERR("UI", "Unknown theme %d, falling back to Classic", static_cast<int>(type));
-      currentTheme = std::make_unique<BaseTheme>();
-      currentMetrics = &BaseMetrics::values;
+      LOG_ERR("UI", "Unknown theme %d, falling back to Lyra", static_cast<int>(type));
+      currentTheme = std::make_unique<LyraTheme>();
+      currentMetrics = &LyraMetrics::values;
       break;
   }
   rebuildMetricVariants();

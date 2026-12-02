@@ -39,6 +39,8 @@ class UITheme {
   void setTheme(CrossPointSettings::UI_THEME type);
   static bool supportsCoverGrid();
   static bool hasCoverGridHome();
+  // True when the inktea redesign theme is active; gates inktea-only behavior outside the theme classes.
+  static bool isInktea();
   static int getNumberOfItemsPerPage(const GfxRenderer& renderer, bool hasHeader, bool hasTabBar, bool hasButtonHints,
                                      bool hasSubtitle, int extraReservedHeight = 0);
   // Returns the cache path for a generated thumbnail using the default 3:5
