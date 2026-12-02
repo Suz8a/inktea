@@ -35,6 +35,7 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
+#include "components/ButtonFocus.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/inktea/InkteaDefaultCover.h"
@@ -1928,7 +1929,7 @@ void HomeActivity::loop() {
         selectorIndex = metrics.homeContinueReadingInMenu ? 0 : touchedBookIndex;
         if (activate) {
           activateSelectedHomeItem();
-        } else if (selectorIndex != previousSelectorIndex) {
+        } else if (selectorIndex != previousSelectorIndex && ButtonFocus::shown()) {
           requestUpdate();
         }
         return true;
@@ -1941,7 +1942,7 @@ void HomeActivity::loop() {
         selectorIndex = getHomeMenuSelectionOffset(recentBooks) + touchedMenuIndex;
         if (activate) {
           activateSelectedHomeItem();
-        } else if (selectorIndex != previousSelectorIndex) {
+        } else if (selectorIndex != previousSelectorIndex && ButtonFocus::shown()) {
           requestUpdate();
         }
         return true;

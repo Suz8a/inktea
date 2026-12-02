@@ -22,6 +22,7 @@
 #include "activities/reader/DailyReadingStats.h"
 #include "activities/reader/GlobalReadingStats.h"
 #include "activities/reader/ReadingStatsUtils.h"
+#include "components/ButtonFocus.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -272,6 +273,7 @@ void InkteaTheme::adjustUiTokens(freeink::ui::ThemeTokens& tokens) const {
   row.active = row.selected;
   row.disabled = outlined(1, 12);
   row.disabled.foreground = fui::Paint::dither(fui::Color::LightGray);
+  if (!ButtonFocus::shown()) row.selected = row.focused = row.active = row.normal;
   tokens.listRow = row;
   tokens.listSelectionStyle = fui::SelectionStyle::InvertFill;  // the explicit row styles above decide the look
 
@@ -284,6 +286,7 @@ void InkteaTheme::adjustUiTokens(freeink::ui::ThemeTokens& tokens) const {
   button.active = button.selected;
   button.disabled = outlined(1, 16);
   button.disabled.foreground = fui::Paint::dither(fui::Color::LightGray);
+  if (!ButtonFocus::shown()) button.selected = button.focused = button.active = button.normal;
   tokens.button = button;
 
   // Pop-ups and sheets: white card, 2 px frame, radius 18.
@@ -453,7 +456,7 @@ void InkteaTheme::drawRecentBookCover(GfxRenderer& renderer, const Rect rect,
   (void)currentChapterTitle;
   const Rect card{rect.x + kHomeSide, rect.y, rect.width - 2 * kHomeSide, kCardHeight};
   const bool hasBook = !recentBooks.empty();
-  const bool selected = selectorIndex == 0;
+  const bool selected = selectorIndex == 0 && ButtonFocus::shown();
   const int frame = selected ? 3 : 1;
 
   if (!hasBook) {
@@ -607,7 +610,8 @@ void InkteaTheme::drawButtonMenu(GfxRenderer& renderer, const Rect rect, const i
     const Rect tile{rect.x + kHomeSide, rect.y + (i - pageStart) * (rowH + gap), tileW, rowH};
     TouchRegistry::getInstance().add(buttonMenuTouchTarget(tile, rect, i == buttonCount - 1, gap), i,
                                      TouchRegistry::Item);
-    renderer.drawRoundedRect(tile.x, tile.y, tile.width, tile.height, selectedIndex == i ? 3 : 1, kRowRadius, true);
+    renderer.drawRoundedRect(tile.x, tile.y, tile.width, tile.height,
+                             selectedIndex == i && ButtonFocus::shown() ? 3 : 1, kRowRadius, true);
 
     int textX = tile.x + 16;
     if (rowIcon != nullptr) {
