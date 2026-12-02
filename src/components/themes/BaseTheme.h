@@ -1,5 +1,7 @@
 #pragma once
 
+#include <I18nKeys.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -11,6 +13,12 @@
 #include "util/ReaderStatusBarConfig.h"
 
 class GfxRenderer;
+namespace freeink {
+struct Icon;
+namespace ui {
+struct ThemeTokens;
+}  // namespace ui
+}  // namespace freeink
 struct RecentBook;
 struct BookReadingStats;
 struct GlobalReadingStats;
@@ -58,7 +66,40 @@ struct ReaderStatusBarContent {
 enum class ThemeTabBarAppearance : uint8_t {
   Pill,
   BorderedText,
+  // Plain labels on a bottom rule; the selected tab is bold with a thick underline (inktea).
+  Underline,
 };
+
+// Geometry of the Japanese lookup panel (JapaneseLookupActivity). The defaults are the values the panel has always
+// used; a theme may return different ones from BaseTheme::lookupPanelStyle().
+struct LookupPanelStyle {
+  int pad = 12;
+  int border = 2;
+  int panelRadius = 18;
+  int buttonRadius = 14;
+  int activeBarH = 4;
+  int tabH = 40;
+  int footerH = 28;
+  int saveW = 52;
+  int saveH = 48;
+  int margin = 8;
+};
+
+// Geometry of the reader drawer (EpubReaderDrawerActivity). Defaults are the existing constants.
+struct DrawerStyle {
+  int tabBarHeight = 58;
+  int tabBarVerticalPadding = 4;
+  int sideInset = 16;
+  int scrollbarRightInset = 4;
+  int listTopPadding = 5;
+  int ruleWidth = 3;
+  // Selected drawer tab: false = filled pill (today), true = bold underline.
+  bool underlineTabs = false;
+};
+
+// Which sleep wallpaper a theme is asked to draw (BaseTheme::drawSleepWallpaper).
+enum class SleepWallpaperKind : uint8_t { Default, Cover, Stats, Dashboard };
+struct SleepWallpaperContext;
 
 // The Classic and Lyra-derived themes share the same status-bar artwork.
 // Keep its bounds in one place so changing a theme cannot subtly shift the
@@ -336,6 +377,33 @@ class BaseTheme {
   virtual void drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label) const;
   virtual void drawTextField(const GfxRenderer& renderer, Rect rect, const int textWidth, bool cursorMode = false,
                              int contentStartX = 0, int contentWidth = 0) const;
+  // ---- Redesign hooks. Every default below is today's behavior; only InkteaTheme overrides them. ----
+  // Last step of uiThemeTokens(): a theme may reshape the FreeInkUI tokens (row height, radii, styles).
+  virtual void adjustUiTokens(freeink::ui::ThemeTokens&) const {}
+  // True: toggle rows show a hollow/filled dot switch bitmap instead of the SDK's filled track.
+  virtual bool usesIconSwitches() const { return false; }
+  // Draws a centered empty-state block (icon, bold message, optional hint) and returns true; false = not handled,
+  // the caller draws its legacy text. icon may be null.
+  virtual bool drawEmptyState(const GfxRenderer&, Rect, const freeink::Icon*, const char* /*message*/,
+                              const char* /*hint*/) const {
+    return false;
+  }
+  virtual LookupPanelStyle lookupPanelStyle() const { return LookupPanelStyle{}; }
+  virtual DrawerStyle drawerStyle() const { return DrawerStyle{}; }
+  // Icon drawn left of a settings row label; nullptr = no icon (today).
+  virtual const freeink::Icon* settingIcon(StrId) const { return nullptr; }
+  // True: list rows may end in a status icon (downloaded, saved, encrypted) instead of text marks.
+  virtual bool drawListStatusIcons() const { return false; }
+  // Draws a sleep wallpaper itself and returns true; false = the caller draws its legacy wallpaper.
+  virtual bool drawSleepWallpaper(const GfxRenderer&, SleepWallpaperKind, const SleepWallpaperContext&) const {
+    return false;
+  }
+  // True: Settings > Reader shows the Japanese options in their own sub-screen.
+  virtual bool groupsJapaneseReaderSettings() const { return false; }
+  // True: Reading Stats is a tabbed screen (Book, Habits, Totals, Library, Japanese).
+  virtual bool hasTabbedStats() const { return false; }
+  // True: the Library header uses the redesigned sort row and direction button.
+  virtual bool libraryChrome() const { return false; }
   virtual bool showsFileIcons() const { return false; }
   virtual bool usesCompactFileBrowserRows() const { return false; }
   virtual int compactFileBrowserRowHeight(const GfxRenderer&) const { return BaseMetrics::values.listRowHeight; }

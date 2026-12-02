@@ -59,18 +59,12 @@ namespace {
 constexpr std::array<StrId, 4> WORD_HOLD_LABELS = {StrId::STR_LOOKUP_SHORT, StrId::STR_CLIP, StrId::STR_ASK,
                                                    StrId::STR_DICT_USE_GLOBAL};
 
-constexpr int16_t TAB_BAR_HEIGHT = 58;
 constexpr int16_t SLIDER_CONTROL_HEIGHT = 30;
 constexpr int16_t SLIDER_CAPTION_GAP = 15;
 constexpr int16_t COMPACT_SLIDER_CAPTION_GAP = 5;
 constexpr int16_t SLIDER_SCALE_GAP = 4;
 constexpr int16_t BUTTON_SLIDER_FOCUS_PADDING_X = 10;
 constexpr int16_t BUTTON_SLIDER_FOCUS_PADDING_Y = 4;
-constexpr int16_t DRAWER_SIDE_INSET = 16;
-constexpr int16_t DRAWER_SCROLLBAR_RIGHT_INSET = 4;
-constexpr int16_t DRAWER_LIST_TOP_PADDING = 5;
-constexpr int16_t DRAWER_RULE_WIDTH = 3;
-constexpr int16_t TAB_BAR_VERTICAL_PADDING = 4;
 constexpr int16_t FONT_FAMILY_ROW_HEIGHT_REDUCTION = 8;
 constexpr int16_t BACK_CARET_VISUAL_INSET = 5;
 constexpr int16_t BACK_ICON_VISIBLE_LEFT_INSET = 7;
@@ -409,7 +403,8 @@ void evenlySpaceDrawerListRows(fui::ListProps& props, const fui::Rect bounds, co
 }
 
 fui::Rect drawerScrollbarBounds(fui::Rect bounds) {
-  bounds.width = static_cast<int16_t>(bounds.width + DRAWER_SIDE_INSET - DRAWER_SCROLLBAR_RIGHT_INSET);
+  const DrawerStyle ds = GUI.drawerStyle();
+  bounds.width = static_cast<int16_t>(bounds.width + ds.sideInset - ds.scrollbarRightInset);
   return bounds;
 }
 
@@ -909,13 +904,14 @@ void EpubReaderDrawerActivity::drawerScreen(UiApp::ScreenType& screen, void* use
 }
 
 int16_t EpubReaderDrawerActivity::drawerHeight() const {
+  const DrawerStyle ds = GUI.drawerStyle();
   if (CROSSINK_APP_READER_SAMPLE_PREVIEW) return renderer.getScreenHeight();
   fui::SheetProps sheet;
-  sheet.ruleWidth = DRAWER_RULE_WIDTH;
+  sheet.ruleWidth = ds.ruleWidth;
   const int16_t grabberBand = DrawerHandle::bandHeight(sheet);
   // Size landscape root menus from their real row cadence so the tab chrome
   // and grabber do not consume one of the intended visible rows.
-  const int16_t tabBarHeight = static_cast<int16_t>(TAB_BAR_HEIGHT + TAB_BAR_VERTICAL_PADDING * 2);
+  const int16_t tabBarHeight = static_cast<int16_t>(ds.tabBarHeight + ds.tabBarVerticalPadding * 2);
   int16_t drawerHeight = static_cast<int16_t>(readerDrawerHeight(renderer, state.pane) + grabberBand);
   if (mappedInput.hasTouchHardware() && readerDrawerSliderPreviewsText(state.pane)) {
     ReaderSliderRowProps row;
@@ -931,7 +927,7 @@ int16_t EpubReaderDrawerActivity::drawerHeight() const {
   } else if (state.pane == ReaderDrawerPane::Root && isLandscapeOrientation(renderer.getOrientation())) {
     const int16_t rowHeight = app.theme().rowHeight;
     const int16_t gap = app.theme().spaceSm;
-    drawerHeight = static_cast<int16_t>(grabberBand + sheet.ruleWidth + tabBarHeight + DRAWER_LIST_TOP_PADDING +
+    drawerHeight = static_cast<int16_t>(grabberBand + sheet.ruleWidth + tabBarHeight + ds.listTopPadding +
                                         readerDrawerListHeightForRows(LANDSCAPE_ROOT_ROWS, rowHeight, gap));
     drawerHeight = std::min<int16_t>(drawerHeight, renderer.getScreenHeight());
   }
@@ -958,13 +954,14 @@ bool EpubReaderDrawerActivity::samplePreviewBesideControls() const {
 }
 
 void EpubReaderDrawerActivity::buildDrawer(UiApp::ScreenType& screen) {
+  const DrawerStyle ds = GUI.drawerStyle();
   fui::SheetProps sheet;
   const bool buttonDevice = !mappedInput.hasTouchHardware();
   sheet.anchor = fui::SheetEdge::Bottom;
   sheet.dismissAction = ACTION_DISMISS;
   sheet.radius = 0;
-  sheet.ruleWidth = DRAWER_RULE_WIDTH;
-  const int16_t tabBarHeight = static_cast<int16_t>(TAB_BAR_HEIGHT + TAB_BAR_VERTICAL_PADDING * 2);
+  sheet.ruleWidth = ds.ruleWidth;
+  const int16_t tabBarHeight = static_cast<int16_t>(ds.tabBarHeight + ds.tabBarVerticalPadding * 2);
   if (CROSSINK_APP_READER_SAMPLE_PREVIEW) {
     screen.target().fill(screen.device().screen(), fui::Paint::solid(fui::Color::White));
     const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
@@ -1027,11 +1024,11 @@ void EpubReaderDrawerActivity::buildDrawer(UiApp::ScreenType& screen) {
     }
   }
 #endif
-  screen.insetContent(fui::Insets{sheet.ruleWidth, DRAWER_SIDE_INSET, 0, DRAWER_SIDE_INSET});
+  screen.insetContent(fui::Insets{sheet.ruleWidth, ds.sideInset, 0, ds.sideInset});
 
   switch (state.pane) {
     case ReaderDrawerPane::Root:
-      screen.spacer(DRAWER_LIST_TOP_PADDING);
+      screen.spacer(ds.listTopPadding);
       buildRows(screen);
       break;
     case ReaderDrawerPane::CharacterSpacing:
@@ -1086,6 +1083,7 @@ void EpubReaderDrawerActivity::drawButtonBookHeader() {
 }
 
 void EpubReaderDrawerActivity::buildTabBar(UiApp::ScreenType& screen, const fui::Rect rect, const bool drawBottomRule) {
+  const DrawerStyle ds = GUI.drawerStyle();
   const std::array<fui::BitmapRef, READER_DRAWER_TAB_COUNT> icons = {
       fui::bitmapFromIcon(icon_case_sensitive_32), fui::bitmapFromIcon(icon_text_align_start_24),
       fui::bitmapFromIcon(icon_ellipsis_24), fui::bitmapFromIcon(icon_bookmark_24), fui::bitmapFromIcon(icon_cog_24)};
@@ -1110,8 +1108,14 @@ void EpubReaderDrawerActivity::buildTabBar(UiApp::ScreenType& screen, const fui:
     props.tabStyles.selected.border = fui::Paint::solid(fui::Color::Black);
     props.tabStyles.selected.borderWidth = 1;
   }
-  props.tabInset = fui::Insets{static_cast<int16_t>(4 + TAB_BAR_VERTICAL_PADDING), 4,
-                               static_cast<int16_t>(8 + TAB_BAR_VERTICAL_PADDING), 4};
+  if (ds.underlineTabs) {
+    // Underline tabs: the selected tab keeps a plain look and a bold bar under it instead of a black pill.
+    props.tabStyles.selected = fui::plainStyles().normal;
+    props.tabStyles.selected.foreground = fui::Paint::solid(fui::Color::Black);
+    props.selectedUnderline = 3;
+  }
+  props.tabInset = fui::Insets{static_cast<int16_t>(4 + ds.tabBarVerticalPadding), 4,
+                               static_cast<int16_t>(8 + ds.tabBarVerticalPadding), 4};
   const int16_t ruleY = drawBottomRule ? static_cast<int16_t>(rect.bottom() - 1) : rect.y;
   screen.target().fill(fui::Rect{rect.x, ruleY, rect.width, 1}, fui::Paint::solid(fui::Color::Black));
   fui::tabBar(screen.frame(), rect, props);

@@ -1,0 +1,26 @@
+# inktea icon set. Source glyphs: assets/inktea-icons/<slug>.svg (extracted from the design boards StdIcons..StdIcons4,
+# HomeV6a, StdNotice and DrText). Regenerate src/components/icons/inkteaIcons.h with:
+#   python3 scripts/generate_inktea_icons.py   (then clang-format -i the output)
+# Format: <slug>: <sizes>   (every glyph also gets 24 px; the extra sizes are listed here)
+# Stroke widths per size: 24 px keeps the board's own width, 28 px = 2, 32 px = 1.6, 56 px = 1.5.
+@all: 24
+# Home menu and header buttons
+files: 32, 56
+library: 32
+reading_stats: 32, 56
+file_transfer: 32
+settings: 32
+# Reader drawer tabs and notices
+tab_layout: 28
+tab_go: 28
+tab_bookmark: 28
+book_settings: 28
+check: 28
+problem: 28
+# Empty states
+lookup_history: 56
+japanese_study_words: 56
+saved: 56
+book: 56
+connection_failed: 56
+search: 56

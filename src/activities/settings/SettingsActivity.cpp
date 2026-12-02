@@ -1986,7 +1986,7 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
   // down in the list, the band is plain and the active tab keeps a gray box
   // with an underline. The 1px rule under the band is always there.
   const bool tabsFocused = selectedSettingIndex == 0;
-  const bool borderedTabs = metrics.tabBarAppearance == ThemeTabBarAppearance::BorderedText;
+  const bool borderedTabs = metrics.tabBarAppearance != ThemeTabBarAppearance::Pill;
   const bool roundedRaffTabs = SETTINGS.uiTheme == CrossPointSettings::UI_THEME::ROUNDEDRAFF;
   tabProps.divider = true;
   fui::StyleSet tabStyles;
@@ -2076,6 +2076,7 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
   std::vector<std::string> values(settings.size());
   std::vector<fui::ListItem> items;
   items.reserve(settings.size());
+  bool themeIcons = false;
   for (size_t i = 0; i < settings.size(); i++) {
     values[i] = settingValueText(settings[i]);
     if (settings[i].action == SettingAction::PrepareBooksCharging) {
@@ -2100,12 +2101,22 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
     item.label = isSectionHeader ? uiListSectionHeaderLabel(values[i], sectionLabel)
                                  : (directionIcon ? "" : I18N.get(settings[i].nameId));
     item.icon = itemIcon;
+    if (!itemIcon && !isSectionHeader && !directionIcon) {
+      if (const freeink::Icon* themeIcon = GUI.settingIcon(settings[i].nameId)) {
+        item.icon = freeink::ui::bitmapFromIcon(*themeIcon);
+        themeIcons = true;
+      }
+    }
     if (!isSectionHeader && !values[i].empty()) item.value = values[i].c_str();
     item.isHeader = isSectionHeader;
     item.toggle = !isSectionHeader && settings[i].type == SettingType::TOGGLE;
     if (item.toggle) {
       item.toggleChecked = settings[i].valuePtr != nullptr && SETTINGS.*(settings[i].valuePtr) != 0;
       item.value = nullptr;
+      if (GUI.usesIconSwitches()) {
+        item.toggle = false;
+        item.valueIcon = uiSwitchBitmap(item.toggleChecked);
+      }
     }
     item.actionValue = static_cast<int16_t>(i);
     items.push_back(item);
@@ -2122,6 +2133,7 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
   // File Browser, reader menus, and the other list-style screens.
   props.labelText = screen.theme().bodyText;
   props.labelText.maxLines = 2;
+  if (themeIcons) props.textGap = 12;  // 24 px icon, 12 px gap, label
   if (activeSubmenu == SettingAction::ControlsSideButtons) {
     props.headerText = screen.theme().smallText;
     props.headerText.bold = true;

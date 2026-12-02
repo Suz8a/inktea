@@ -23,12 +23,7 @@
 
 namespace {
 
-constexpr int kPad = 12;
-constexpr int kBorder = 2;
-// Rounded corners and no solid black areas: large black fills ghost on e-ink.
-constexpr int kPanelRadius = 18;
-constexpr int kButtonRadius = 14;
-constexpr int kActiveBarH = 4;
+// Panel geometry (padding, border, radius, tab and footer heights) comes from GUI.lookupPanelStyle().
 constexpr int kMaxDepth = 6;
 constexpr int kMaxKanjiPages = 4;
 constexpr int kScanChars = WordLookup::MAX_CONJUGATION_CHARS + 4;
@@ -37,20 +32,15 @@ constexpr uint16_t kReadingScale = 160;
 constexpr uint16_t kSmallScale = 205;
 constexpr uint16_t kChipScale = 175;
 constexpr int kPitchRoom = 4;
-constexpr int kTabH = 40;
 constexpr int kMinTabW = 72;
 constexpr int kTabArrowW = 22;
-constexpr int kFooterH = 28;
 // The Save button beside the headword, and the bookmark drawn in it.
-constexpr int kSaveW = 52;
-constexpr int kSaveH = 48;
 constexpr int kBookmarkW = 20;
 constexpr int kBookmarkH = 28;
 constexpr int kBookmarkNotch = 8;
 constexpr unsigned long kSaveHoldMs = 700;
 // Sideways movement that makes a touch on the panel a slide. A tap rolls less than this.
 constexpr int kSlideMinPx = 30;
-constexpr int kPanelMargin = 8;
 constexpr char kEntrySep[] = "\n\n---\n";
 constexpr char kOpenLenticular[] = "\xE3\x80\x90";   // 【
 constexpr char kCloseLenticular[] = "\xE3\x80\x91";  // 】
@@ -604,14 +594,16 @@ std::string JapaneseLookupActivity::chromeText() const {
 void JapaneseLookupActivity::drawTabs() {
   const int count = static_cast<int>(tabs_.size());
   tabRects_.assign(static_cast<size_t>(count), PanelRect{});
-  const int top = panel_.y + kBorder;
-  closeRect_ = {panel_.x + panel_.width - kBorder - kTabH, top, kTabH, kTabH};
+  const int top = panel_.y + ps_.border;
+  closeRect_ = {panel_.x + panel_.width - ps_.border - ps_.tabH, top, ps_.tabH, ps_.tabH};
   const int cross = 13;
-  renderer.drawLine(closeRect_.x + cross, top + cross, closeRect_.x + kTabH - cross, top + kTabH - cross, 2, true);
-  renderer.drawLine(closeRect_.x + cross, top + kTabH - cross, closeRect_.x + kTabH - cross, top + cross, 2, true);
+  renderer.drawLine(closeRect_.x + cross, top + cross, closeRect_.x + ps_.tabH - cross, top + ps_.tabH - cross, 2,
+                    true);
+  renderer.drawLine(closeRect_.x + cross, top + ps_.tabH - cross, closeRect_.x + ps_.tabH - cross, top + cross, 2,
+                    true);
 
-  int left = panel_.x + kBorder;
-  int available = panel_.width - 2 * kBorder - kTabH;
+  int left = panel_.x + ps_.border;
+  int available = panel_.width - 2 * ps_.border - ps_.tabH;
   const bool overflow = count > available / kMinTabW;
   if (overflow) {
     left += kTabArrowW;
@@ -622,10 +614,10 @@ void JapaneseLookupActivity::drawTabs() {
   firstTab_ = std::clamp(firstTab_, std::max(0, active - visible + 1), active);
   firstTab_ = std::min(firstTab_, std::max(0, count - visible));
   const int tabW = available / visible;
-  const int textY = top + (kTabH - renderer.getLineHeight(fontId_) * kChipScale / 256) / 2;
+  const int textY = top + (ps_.tabH - renderer.getLineHeight(fontId_) * kChipScale / 256) / 2;
   for (int slot = 0; slot < visible && firstTab_ + slot < count; ++slot) {
     const int index = firstTab_ + slot;
-    const PanelRect rect{left + slot * tabW, top, tabW, kTabH};
+    const PanelRect rect{left + slot * tabW, top, tabW, ps_.tabH};
     tabRects_[static_cast<size_t>(index)] = rect;
     // The open tab is marked by bold text over a short bar.
     const auto style = index == active ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
@@ -639,8 +631,8 @@ void JapaneseLookupActivity::drawTabs() {
     renderer.drawTextScaled(fontId_, rect.x + (tabW - textW) / 2, textY, shown.c_str(), kChipScale, true, style);
     if (index == active) {
       const int barW = std::min(tabW - 8, textW + 16);
-      renderer.fillRoundedRect(rect.x + (tabW - barW) / 2, rect.y + kTabH - kActiveBarH - 1, barW, kActiveBarH,
-                               kActiveBarH / 2, Color::Black);
+      renderer.fillRoundedRect(rect.x + (tabW - barW) / 2, rect.y + ps_.tabH - ps_.activeBarH - 1, barW, ps_.activeBarH,
+                               ps_.activeBarH / 2, Color::Black);
     }
   }
   if (overflow) {
@@ -649,23 +641,23 @@ void JapaneseLookupActivity::drawTabs() {
       renderer.drawTextScaled(fontId_, closeRect_.x - kTabArrowW + 6, textY, "\xE2\x80\xBA", kChipScale, true);
     }
   }
-  renderer.drawLine(panel_.x + kPad, top + kTabH, panel_.x + panel_.width - kPad, top + kTabH, true);
+  renderer.drawLine(panel_.x + ps_.pad, top + ps_.tabH, panel_.x + panel_.width - ps_.pad, top + ps_.tabH, true);
 }
 
 void JapaneseLookupActivity::drawFooter() {
-  const int left = panel_.x + kPad;
-  const int top = panel_.y + panel_.height - kFooterH;
-  const int textY = top + (kFooterH - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
+  const int left = panel_.x + ps_.pad;
+  const int top = panel_.y + panel_.height - ps_.footerH;
+  const int textY = top + (ps_.footerH - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
   if (static_cast<size_t>(screen_) + 1 < screenStarts_.size()) {
     // A small downward triangle: more of this entry on the next screen.
-    const int ty = top + kFooterH / 2 - 4;
+    const int ty = top + ps_.footerH / 2 - 4;
     const int xs[] = {left, left + 12, left + 6};
     const int ys[] = {ty, ty, ty + 8};
     renderer.fillPolygon(xs, ys, 3, true);
   }
   if (depth_ > 0) {
     // Stacked lookups: one dot per panel underneath.
-    for (int d = 0; d < depth_; ++d) renderer.fillRect(left + 24 + d * 8, top + kFooterH / 2 - 2, 4, 4, true);
+    for (int d = 0; d < depth_; ++d) renderer.fillRect(left + 24 + d * 8, top + ps_.footerH / 2 - 2, 4, 4, true);
   }
   // A message about saving, else the entry's place within its tab.
   char position[16] = "";
@@ -674,7 +666,7 @@ void JapaneseLookupActivity::drawFooter() {
     if (tab.count > 1) snprintf(position, sizeof(position), "%d/%d", entryIndex_ - tab.first + 1, tab.count);
   }
   const int centreLeft = left + 24 + kMaxDepth * 8;
-  const int centreRight = panel_.x + panel_.width - kPad;
+  const int centreRight = panel_.x + panel_.width - ps_.pad;
   const std::string shown = renderer.truncatedText(SMALL_FONT_ID, notice_.empty() ? position : notice_.c_str(),
                                                    std::max(1, centreRight - centreLeft));
   const int shownW = renderer.getTextWidth(SMALL_FONT_ID, shown.c_str());
@@ -686,11 +678,11 @@ void JapaneseLookupActivity::layoutPanel() {
   const int screenH = renderer.getScreenHeight();
   int insetTop = 0, insetRight = 0, insetBottom = 0, insetLeft = 0;
   renderer.getOrientedViewableTRBL(&insetTop, &insetRight, &insetBottom, &insetLeft);
-  panel_.x = insetLeft + kPanelMargin;
-  panel_.width = screenW - insetLeft - insetRight - 2 * kPanelMargin;
+  panel_.x = insetLeft + ps_.margin;
+  panel_.width = screenW - insetLeft - insetRight - 2 * ps_.margin;
   panel_.height = (screenH - insetTop - insetBottom) * 3 / 5;
   // The panel takes the half of the screen away from the tapped word, so the word stays visible.
-  panel_.y = tapY_ > screenH / 2 ? insetTop + kPanelMargin : screenH - insetBottom - kPanelMargin - panel_.height;
+  panel_.y = tapY_ > screenH / 2 ? insetTop + ps_.margin : screenH - insetBottom - ps_.margin - panel_.height;
   laidOutPanel_ = true;
 }
 
@@ -716,7 +708,7 @@ void JapaneseLookupActivity::wrapText(const std::string& text, const int width, 
 void JapaneseLookupActivity::layoutEntry() {
   lines_.clear();
   const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
-  const int width = panel_.width - 2 * kPad;
+  const int width = panel_.width - 2 * ps_.pad;
   const int numberIndent = renderer.getTextWidth(fontId_, "00.", EpdFontFamily::BOLD);
   const bool numbered = entry.senses.size() > 1 && !entry.grammar;
   const int chipH = renderer.getLineHeight(fontId_) * kChipScale / 256 + 6;
@@ -865,10 +857,10 @@ void JapaneseLookupActivity::fitPanelAroundWord() {
   if (bottom <= panel_.y || top >= panel_.y + panel_.height) return;
   int insetTop = 0, insetRight = 0, insetBottom = 0, insetLeft = 0;
   renderer.getOrientedViewableTRBL(&insetTop, &insetRight, &insetBottom, &insetLeft);
-  const int first = insetTop + kPanelMargin;
-  const int last = renderer.getScreenHeight() - insetBottom - kPanelMargin;
-  const int above = top - kPanelMargin - first;
-  const int below = last - bottom - kPanelMargin;
+  const int first = insetTop + ps_.margin;
+  const int last = renderer.getScreenHeight() - insetBottom - ps_.margin;
+  const int above = top - ps_.margin - first;
+  const int below = last - bottom - ps_.margin;
   const int room = std::max(above, below);
   if (room < renderer.getScreenHeight() / 3) return;
   panel_.height = std::min(panel_.height, room);
@@ -894,8 +886,8 @@ void JapaneseLookupActivity::showNotice(const char* message) {
   finishNotice();
   const int textW = renderer.getTextWidth(UI_12_FONT_ID, message);
   const int textH = renderer.getLineHeight(UI_12_FONT_ID);
-  const int width = textW + 4 * kPad;
-  const int height = textH + 2 * kPad;
+  const int width = textW + 4 * ps_.pad;
+  const int height = textH + 2 * ps_.pad;
   const int x = panel_.x + (panel_.width - width) / 2;
   const int y = panel_.y + (panel_.height - height) / 2;
   noticeRect_ = {x, y, width, height};
@@ -906,8 +898,8 @@ void JapaneseLookupActivity::showNotice(const char* message) {
     noticeBackdrop_.reset();
     return;
   }
-  renderer.fillRoundedRect(x, y, width, height, kPanelRadius, Color::White);
-  renderer.drawRoundedRect(x, y, width, height, kBorder, kPanelRadius, true);
+  renderer.fillRoundedRect(x, y, width, height, ps_.panelRadius, Color::White);
+  renderer.drawRoundedRect(x, y, width, height, ps_.border, ps_.panelRadius, true);
   renderer.drawText(UI_12_FONT_ID, x + (width - textW) / 2, y + (height - textH) / 2, message, true);
   if (renderer.supportsAsyncRefresh()) {
     renderer.displayBufferAsync(HalDisplay::FAST_REFRESH);
@@ -958,8 +950,8 @@ void JapaneseLookupActivity::drawReading(const std::string& reading, const int p
 // An outlined bookmark, with a plus while the word can be saved and a check once it is. No solid fill:
 // large black areas ghost on e-ink.
 void JapaneseLookupActivity::drawSaveButton() {
-  renderer.drawRoundedRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, saved_ ? 1 : 2, kButtonRadius,
-                           true);
+  renderer.drawRoundedRect(saveRect_.x, saveRect_.y, saveRect_.width, saveRect_.height, saved_ ? 1 : 2,
+                           ps_.buttonRadius, true);
   const int x0 = saveRect_.x + (saveRect_.width - kBookmarkW) / 2;
   const int y0 = saveRect_.y + (saveRect_.height - kBookmarkH) / 2;
   const int x1 = x0 + kBookmarkW;
@@ -981,16 +973,16 @@ void JapaneseLookupActivity::drawSaveButton() {
 }
 
 int JapaneseLookupActivity::drawHeader(const Entry& entry) {
-  const int left = panel_.x + kPad;
-  int y = panel_.y + kBorder + kTabH + 8;
+  const int left = panel_.x + ps_.pad;
+  int y = panel_.y + ps_.border + ps_.tabH + 8;
   const int lineH = renderer.getLineHeight(fontId_);
   saveRect_ = {};
   if (context_.canSave) {
-    saveRect_ = {panel_.x + panel_.width - kPad - kSaveW, y - 2, kSaveW, kSaveH};
+    saveRect_ = {panel_.x + panel_.width - ps_.pad - ps_.saveW, y - 2, ps_.saveW, ps_.saveH};
     drawSaveButton();
   }
   // The headword's text stops short of the button.
-  const int textRight = context_.canSave ? saveRect_.x - 8 : panel_.x + panel_.width - kPad;
+  const int textRight = context_.canSave ? saveRect_.x - 8 : panel_.x + panel_.width - ps_.pad;
   if (!entry.reading.empty() && entry.reading != entry.headword) {
     if (entry.kanji) {
       // On and kun readings, separated by an ideographic space in the converted entry.
@@ -1007,7 +999,7 @@ int JapaneseLookupActivity::drawHeader(const Entry& entry) {
     const int hw = renderer.getTextWidth(fontId_, entry.headword.c_str(), EpdFontFamily::BOLD);
     std::string from = "\xE2\x86\x90 ";  // ←
     from += entry.surface;
-    const int fromX = left + hw + kPad;
+    const int fromX = left + hw + ps_.pad;
     if (fromX < textRight) {
       from = renderer.truncatedText(fontId_, from.c_str(), (textRight - fromX) * 256 / kSmallScale);
       renderer.drawTextScaled(fontId_, fromX, y + lineH * (256 - kSmallScale) / 256 / 2, from.c_str(), kSmallScale,
@@ -1016,7 +1008,7 @@ int JapaneseLookupActivity::drawHeader(const Entry& entry) {
   }
   y += lineH + 4;
   if (context_.canSave) y = std::max(y, saveRect_.y + saveRect_.height + 4);
-  renderer.drawLine(left, y, panel_.x + panel_.width - kPad, y, true);
+  renderer.drawLine(left, y, panel_.x + panel_.width - ps_.pad, y, true);
   return y + 6;
 }
 
@@ -1194,7 +1186,7 @@ void JapaneseLookupActivity::loop() {
     const auto hits = [x, y](const PanelRect& r) {
       return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
     };
-    if (y < panel_.y + kBorder + kTabH) {
+    if (y < panel_.y + ps_.border + ps_.tabH) {
       if (hits(closeRect_)) {
         closeAll();
         return;
@@ -1253,7 +1245,7 @@ void JapaneseLookupActivity::render(RenderLock&&) {
   runs_.clear();
   // A tab not shown lately has to be laid out first, which can take a second.
   if (panelShown_ && !entries_.empty() && !hasLayout(entryIndex_)) {
-    renderer.fillRect(panel_.x + kPad, panel_.y + kBorder, panel_.width - 2 * kPad, kTabH, false);
+    renderer.fillRect(panel_.x + ps_.pad, panel_.y + ps_.border, panel_.width - 2 * ps_.pad, ps_.tabH, false);
     renderer.ensureSdCardFontReady(fontId_, chromeText().c_str(), 0x03);
     drawTabs();
     showNotice(tr(STR_JP_LOADING_DICT));
@@ -1264,9 +1256,9 @@ void JapaneseLookupActivity::render(RenderLock&&) {
   // Drawn once, before the first panel: it stays in the framebuffer while the panel is open.
   if (!panelShown_) markWord();
   panelShown_ = true;
-  renderer.fillRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, kPanelRadius, Color::White);
-  renderer.drawRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, kBorder, kPanelRadius, true);
-  const int left = panel_.x + kPad;
+  renderer.fillRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, ps_.panelRadius, Color::White);
+  renderer.drawRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, ps_.border, ps_.panelRadius, true);
+  const int left = panel_.x + ps_.pad;
   const int lineH = renderer.getLineHeight(fontId_);
 
   if (entries_.empty()) {
@@ -1279,8 +1271,8 @@ void JapaneseLookupActivity::render(RenderLock&&) {
       utf8AppendCodepoint(cp, shown);
     }
     renderer.ensureSdCardFontReady(fontId_, shown.c_str(), 0x03);
-    renderer.drawText(fontId_, left, panel_.y + kPad, shown.c_str(), true, EpdFontFamily::BOLD);
-    renderer.drawText(UI_12_FONT_ID, left, panel_.y + kPad + lineH + kPad, message, true);
+    renderer.drawText(fontId_, left, panel_.y + ps_.pad, shown.c_str(), true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, left, panel_.y + ps_.pad + lineH + ps_.pad, message, true);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
     return;
   }
@@ -1288,7 +1280,7 @@ void JapaneseLookupActivity::render(RenderLock&&) {
   const Entry& entry = entries_[static_cast<size_t>(entryIndex_)];
   renderer.ensureSdCardFontReady(fontId_, chromeText().c_str(), 0x03);
   bodyTop_ = drawHeader(entry);
-  bodyBottom_ = panel_.y + panel_.height - kFooterH;
+  bodyBottom_ = panel_.y + panel_.height - ps_.footerH;
   useEntryLayout();
   splitScreens();
   screen_ = std::clamp(screen_, 0, static_cast<int>(screenStarts_.size()) - 1);
@@ -1322,7 +1314,7 @@ void JapaneseLookupActivity::render(RenderLock&&) {
         for (const auto& chip : line.chips) {
           const int tw = renderer.getTextWidthScaled(fontId_, chip.c_str(), kChipScale);
           const int cw = tw + 10;
-          if (cx + cw > panel_.x + panel_.width - kPad) break;
+          if (cx + cw > panel_.x + panel_.width - ps_.pad) break;
           renderer.drawRoundedRect(cx, y + 1, cw, line.height - 2, 1, 5, true);
           renderer.drawTextScaled(fontId_, cx + 5, y + 3, chip.c_str(), kChipScale, true);
           cx += cw + 4;

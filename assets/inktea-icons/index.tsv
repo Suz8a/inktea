@@ -1,0 +1,107 @@
+slug	label	board	stroke
+back	Back	StdIcons	1.8
+home_button	Home Button	StdIcons	1.8
+close	Close	StdIcons	1.8
+menu	Menu	StdIcons	1.8
+go_to	Go to	StdIcons	1.8
+search	Search	StdIcons	1.8
+descending	Descending	StdIcons	1.8
+ascending	Ascending	StdIcons	1.8
+settings	Settings	StdIcons	1.8
+select_chapter	Select Chapter	StdIcons	1.8
+go_to_2	Go to %	StdIcons	1.8
+quick_actions	Quick Actions	StdIcons	1.8
+power_button	Power Button	StdIcons	1.8
+side_buttons	Side Buttons	StdIcons	1.8
+book	Book	StdIcons	1.8
+finished	Finished	StdIcons	1.8
+files	Files	StdIcons	1.8
+file	File	StdIcons	1.8
+release_notes	Release Notes	StdIcons	1.8
+images	Images	StdIcons	1.8
+delete	Delete	StdIcons	1.8
+delete_book_cache	Delete Book Cache	StdIcons	1.8
+edit	Edit	StdIcons	1.8
+mark_as_finished	Mark as Finished	StdIcons	1.8
+sleep_screen	Sleep Screen	StdIcons	1.8
+device	Device	StdIcons	1.8
+dictionary	Dictionary	StdIcons	1.8
+lookup_history	Lookup History	StdIcons	1.8
+add_bookmark	Add Bookmark	StdIcons	1.8
+saved_bookmark	Saved Bookmark	StdIcons	1.8
+save	Save	StdIcons	1.8
+take_screenshot	Take Screenshot	StdIcons	1.8
+japanese_study_words	Japanese Study Words	StdIcons	1.8
+wi_fi	Wi-Fi	StdIcons2	1.8
+create_hotspot	Create Hotspot	StdIcons2	1.8
+calibre_wireless	Calibre Wireless	StdIcons2	1.8
+opds_browser	OPDS Browser	StdIcons2	1.8
+opds_servers	OPDS Servers	StdIcons2	1.8
+usb_drive	USB Drive	StdIcons2	1.8
+receive_file	Receive File	StdIcons2	1.8
+refresh	Refresh	StdIcons2	1.8
+sync	Sync	StdIcons2	1.8
+check_for_updates	Check for Updates	StdIcons2	1.8
+add_hidden_network	Add Hidden Network	StdIcons2	1.8
+show_page_as_qr	Show Page as QR	StdIcons2	1.8
+encrypted	Encrypted	StdIcons2	1.8
+show_password	Show Password	StdIcons2	1.8
+plugins	Plugins	StdIcons2	1.8
+sd_card_firmware_update	SD Card Firmware Update	StdIcons2	1.8
+layout	Layout	StdIcons2	1.8
+book_settings	Book settings	StdIcons2	1.8
+page_layout	Page Layout	StdIcons2	1.8
+epub_render_mode	EPUB Render Mode	StdIcons2	1.8
+screen_margins	Screen Margins	StdIcons2	1.8
+orientation	Orientation	StdIcons2	1.8
+publisher_fonts	Publisher Fonts	StdIcons2	1.8
+paragraph_alignment	Paragraph Alignment	StdIcons2	1.8
+hyphenation	Hyphenation	StdIcons2	1.8
+line_word_spacing	Line/Word Spacing	StdIcons2	1.8
+text_anti_aliasing	Text Anti-Aliasing	StdIcons2	1.8
+text_darkness	Text Darkness	StdIcons2	1.8
+furigana_size	Furigana Size	StdIcons2	1.8
+vertical_japanese	Vertical Japanese	StdIcons2	1.8
+embedded_style	Embedded Style	StdIcons2	1.8
+disable_touchscreen	Disable Touchscreen	StdIcons2	1.8
+taps_gestures	Taps & Gestures	StdIcons2	1.8
+focus_reading	Focus Reading	StdIcons2	1.8
+ruled_lines	Ruled Lines	StdIcons3	1.8
+status_bars	Status Bars	StdIcons3	1.8
+one_pass_text_smoothing	One-Pass Text Smoothing	StdIcons3	1.8
+publisher_page_numbers	Publisher Page Numbers	StdIcons3	1.8
+prepare_books_while_charging	Prepare Books While Charging	StdIcons3	1.8
+frontlight	Frontlight	StdIcons3	1.8
+screen_calibration	Screen Calibration	StdIcons3	1.8
+dark_mode	Dark Mode	StdIcons3	1.8
+ui_theme	UI Theme	StdIcons3	1.8
+ui_scale	UI Scale	StdIcons3	1.8
+cover_mode	Cover Mode	StdIcons3	1.8
+cover_filter	Cover Filter	StdIcons3	1.8
+controls	Controls	StdIcons3	1.8
+advanced	Advanced	StdIcons3	1.8
+reading_stats	Reading Stats	StdIcons3	1.8
+opens_a_screen	Opens a Screen	StdIcons3	1.8
+more_below	More Below	StdIcons3	1.8
+connection_failed	Connection Failed	StdIcons3	1.8
+about	About	StdIcons3	1.8
+saved	Saved	StdIcons3	1.8
+backspace	Backspace	StdIcons3	1.8
+use_book_metadata	Use Book Metadata	StdIcons4	1.8
+list_view	List View	StdIcons4	1.8
+recently_opened_view	Recently Opened View	StdIcons4	1.8
+series	Series	StdIcons4	1.8
+genre	Genre	StdIcons4	1.8
+markdown	Markdown	StdIcons4	1.8
+opds_server_url	OPDS Server URL	StdIcons4	1.8
+username	Username	StdIcons4	1.8
+use_server_filename	Use Server Filename	StdIcons4	1.8
+keyboard_language	Keyboard Language	StdIcons4	1.8
+hide_password	Hide Password	StdIcons4	1.8
+library	Library	HomeV6a	1.8
+file_transfer	File Transfer	HomeV6a	1.8
+check	Check	StdNotice	1.8
+problem	Problem	StdNotice	1.8
+tab_layout	Layout tab	DrText	1.8
+tab_go	Go tab	DrText	1.8
+tab_bookmark	Bookmark tab	DrText	1.8

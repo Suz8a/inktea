@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../Activity.h"
+#include "components/UITheme.h"
 
 // Where one character of the page text is drawn.
 struct JapaneseCharMark {
@@ -85,6 +86,8 @@ class JapaneseLookupActivity final : public Activity {
   };
 
  private:
+  // Panel geometry from the active theme (read once per panel).
+  const LookupPanelStyle ps_ = GUI.lookupPanelStyle();
   struct PanelRect {
     int x = 0;
     int y = 0;

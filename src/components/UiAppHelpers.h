@@ -10,6 +10,7 @@
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
+#include "components/icons/inkteaIcons.h"
 #include "components/icons/listIcons.h"
 
 // Shared glue for activities hosting a FreeInkApp: the font-bound render
@@ -192,6 +193,14 @@ inline void drawLucideIcon(const GfxRenderer& renderer, const freeink::Icon& ico
                 freeink::ui::Paint::solid(foregroundBlack ? freeink::ui::Color::Black : freeink::ui::Color::White));
 }
 
+// Switch bitmaps for themes with GUI.usesIconSwitches(): the SDK's toggle fills a track when on, so these rows
+// are plain value-icon rows instead (hollow dot on the left = off, filled dot on the right = on).
+inline const freeink::ui::BitmapRef* uiSwitchBitmap(const bool on) {
+  static const freeink::ui::BitmapRef off = freeink::ui::bitmapFromIcon(icon_ik_switch_off);
+  static const freeink::ui::BitmapRef onBitmap = freeink::ui::bitmapFromIcon(icon_ik_switch_on);
+  return on ? &onBitmap : &off;
+}
+
 // Scroll semantics shared by every FreeInkUI list screen: swipes move the
 // viewport (topIndex) without touching the selection; button navigation moves
 // the selection and pulls the viewport along just enough to keep it visible.
@@ -224,8 +233,10 @@ inline void drawUiTabBar(freeink::ui::Screen<MaxInteractions>& screen, freeink::
       fui::tabBar(screen.frame(), rect, props);
       return;
     case ThemeTabBarAppearance::BorderedText:
+    case ThemeTabBarAppearance::Underline:
       break;
   }
+  const bool underline = appearance == ThemeTabBarAppearance::Underline;
 
   props.tabInset = fui::Insets{};
   props.contentInset = fui::Insets{};
@@ -244,9 +255,16 @@ inline void drawUiTabBar(freeink::ui::Screen<MaxInteractions>& screen, freeink::
     tab.divider = false;
     tab.text.bold = props.tabs[i].selected;
     fui::tabBar(screen.frame(), fui::Rect{slotX, rect.y, width, contentHeight}, tab);
+    if (underline && props.tabs[i].selected) {
+      // A 3 px bar under the selected label, as wide as the slot minus 8 px each side.
+      const int16_t barInset = width > 32 ? 8 : 0;
+      screen.target().fill(fui::Rect{static_cast<int16_t>(slotX + barInset), static_cast<int16_t>(rect.bottom() - 3),
+                                     static_cast<int16_t>(width - 2 * barInset), 3},
+                           fui::Paint::solid(fui::Color::Black));
+    }
   }
 
-  screen.target().fill(fui::Rect{rect.x, rect.y, rect.width, 1}, props.dividerPaint);
+  if (!underline) screen.target().fill(fui::Rect{rect.x, rect.y, rect.width, 1}, props.dividerPaint);
   if (props.divider) {
     screen.target().fill(fui::Rect{rect.x, static_cast<int16_t>(rect.bottom() - 1), rect.width, 1}, props.dividerPaint);
   }

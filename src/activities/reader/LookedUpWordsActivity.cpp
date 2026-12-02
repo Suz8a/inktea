@@ -282,8 +282,12 @@ void LookedUpWordsActivity::render(RenderLock&&) {
   const int contentTop = TouchHeaderBackButton::contentTop(renderer, mappedInput) + metrics.verticalSpacing;
 
   if (entries.empty()) {
-    const int midY = contentTop + (pageHeight - contentTop - UITheme::getButtonHintsReserve(renderer)) / 2;
-    renderer.drawCenteredText(UI_10_FONT_ID, midY, tr(STR_LOOKUP_HISTORY_EMPTY));
+    const int emptyHeight = pageHeight - contentTop - UITheme::getButtonHintsReserve(renderer);
+    if (!GUI.drawEmptyState(renderer, Rect{0, contentTop, renderer.getScreenWidth(), emptyHeight},
+                            &icon_ik_lookup_history_56, tr(STR_LOOKUP_HISTORY_EMPTY), nullptr)) {
+      const int midY = contentTop + emptyHeight / 2;
+      renderer.drawCenteredText(UI_10_FONT_ID, midY, tr(STR_LOOKUP_HISTORY_EMPTY));
+    }
     const auto buttonLabels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", "", "");
     GUI.drawButtonHints(renderer, buttonLabels.btn1, buttonLabels.btn2, buttonLabels.btn3, buttonLabels.btn4);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
