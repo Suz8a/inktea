@@ -37,6 +37,7 @@
 #include "SavedItemsHomeActivity.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
+#include "components/themes/inktea/InkteaDefaultCover.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
 #include "fontIds.h"
@@ -617,6 +618,12 @@ void HomeActivity::loadAllBookStats() {
 }
 
 void HomeActivity::loadRecentCovers(int coverHeight) {
+  if (inkteaHomeCoverKey() != 0) {
+    // The default cover is drawn in code: no thumbnail is read or generated.
+    recentsLoaded = true;
+    recentsLoading = false;
+    return;
+  }
   recentsLoading = true;
   bool showingLoading = false;
   Rect popupRect;
@@ -1087,6 +1094,7 @@ bool HomeActivity::storeCoverBuffer() {
     return false;
   }
   coverBufferInverted = SETTINGS.screenInverted != 0;
+  coverBufferKey = inkteaHomeCoverKey();
   return true;
 }
 
@@ -1111,7 +1119,7 @@ void HomeActivity::invalidateCoverCache() {
 
 void HomeActivity::invalidatePolarityMismatchedCaches() {
   const bool darkModeEnabled = SETTINGS.screenInverted != 0;
-  if (coverBufferStored && coverBufferInverted != darkModeEnabled) {
+  if (coverBufferStored && (coverBufferInverted != darkModeEnabled || coverBufferKey != inkteaHomeCoverKey())) {
     invalidateCoverCache();
   }
   if (carouselFramesReady && carouselFramesInverted != darkModeEnabled) {

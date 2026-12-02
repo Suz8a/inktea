@@ -26,6 +26,7 @@
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/inkteaIcons.h"
+#include "components/themes/inktea/InkteaDefaultCover.h"
 #include "fontIds.h"
 
 namespace {
@@ -61,6 +62,8 @@ const SettingIconEntry kSettingIcons[] = {
     {StrId::STR_READER_DARK_MODE, &icon_ik_dark_mode_24},
     {StrId::STR_UI_THEME, &icon_ik_ui_theme_24},
     {StrId::STR_UI_SCALE, &icon_ik_ui_scale_24},
+    {StrId::STR_INKTEA_HOME_COVER, &icon_ik_home_cover_24},
+    {StrId::STR_INKTEA_DEFAULT_COVER_STYLE, &icon_ik_default_cover_style_24},
     {StrId::STR_SLEEP_COVER_MODE, &icon_ik_cover_mode_24},
     {StrId::STR_SLEEP_COVER_FILTER, &icon_ik_cover_filter_24},
     // Reader
@@ -476,7 +479,12 @@ void InkteaTheme::drawRecentBookCover(GfxRenderer& renderer, const Rect rect,
     // The artwork is drawn once and kept in the cover buffer; everything else is redrawn each time.
     if (!coverRendered) {
       bool hasCover = false;
-      if (!book.coverBmpPath.empty()) {
+      if (inkteaHomeCoverKey() != 0) {
+        // Home Cover = Default Cover: drawn in code, the book's thumbnail is never read.
+        drawInkteaDefaultCover(renderer, boxX, boxY, SETTINGS.homeCoverStyle, book.title.c_str(), book.author.c_str());
+        gCoverWidth = kCoverW;
+        hasCover = true;
+      } else if (!book.coverBmpPath.empty()) {
         const std::string coverBmpPath = UITheme::getCoverThumbPath(book.coverBmpPath, kCoverH);
         HalFile file;
         if (Storage.openFileForRead("HOME", coverBmpPath, file)) {

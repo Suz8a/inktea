@@ -459,6 +459,18 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   enum UI_SCALE { UI_SCALE_SMALL = 0, UI_SCALE_LARGE = 1, UI_SCALE_COUNT };
   static uint8_t defaultUiScale();
 
+  // inktea Home card: the book's own cover or a cover drawn in code (no bitmaps, no SD reads).
+  enum HOME_COVER_MODE { HOME_COVER_BOOK = 0, HOME_COVER_DEFAULT = 1, HOME_COVER_MODE_COUNT };
+  enum HOME_COVER_STYLE {
+    HOME_COVER_PLAIN = 0,
+    HOME_COVER_TITLE = 1,
+    HOME_COVER_INITIAL = 2,
+    HOME_COVER_SPINE = 3,
+    HOME_COVER_PATTERN = 4,
+    HOME_COVER_PAGE = 5,
+    HOME_COVER_STYLE_COUNT
+  };
+
   // Sleep screen settings
   uint8_t sleepScreen = DARK;
   // Night mode: inverted output polarity, applied to every activity per render
@@ -658,6 +670,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t recentBooksView = RECENT_BOOKS_LIST;
   // UI scale (list fonts + row heights); touch boards default one step larger
   uint8_t uiScale = defaultUiScale();
+  uint8_t homeCoverMode = HOME_COVER_BOOK;
+  uint8_t homeCoverStyle = HOME_COVER_INITIAL;
   // Sunlight fading compensation
   uint8_t fadingFix = 0;
   static bool fadingFixSupported();

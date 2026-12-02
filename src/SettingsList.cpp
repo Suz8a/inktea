@@ -51,6 +51,17 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
   add(SettingInfo::Enum(StrId::STR_UI_SCALE, &CrossPointSettings::uiScale, {StrId::STR_SMALL, StrId::STR_LARGE},
                         "uiScale", StrId::STR_CAT_DISPLAY)
           .withEnumRawValues({CrossPointSettings::UI_SCALE_SMALL, CrossPointSettings::UI_SCALE_LARGE}));
+  add(SettingInfo::Enum(StrId::STR_INKTEA_HOME_COVER, &CrossPointSettings::homeCoverMode,
+                        {StrId::STR_INKTEA_BOOK_COVER, StrId::STR_INKTEA_DEFAULT_COVER}, "homeCoverMode",
+                        StrId::STR_CAT_DISPLAY)
+          .withEnumRawValues({CrossPointSettings::HOME_COVER_BOOK, CrossPointSettings::HOME_COVER_DEFAULT}));
+  add(SettingInfo::Enum(StrId::STR_INKTEA_DEFAULT_COVER_STYLE, &CrossPointSettings::homeCoverStyle,
+                        {StrId::STR_INKTEA_COVER_PLAIN, StrId::STR_TITLE, StrId::STR_INKTEA_COVER_INITIAL,
+                         StrId::STR_INKTEA_COVER_SPINE, StrId::STR_INKTEA_COVER_PATTERN, StrId::STR_INKTEA_COVER_PAGE},
+                        "homeCoverStyle", StrId::STR_CAT_DISPLAY)
+          .withEnumRawValues({CrossPointSettings::HOME_COVER_PLAIN, CrossPointSettings::HOME_COVER_TITLE,
+                              CrossPointSettings::HOME_COVER_INITIAL, CrossPointSettings::HOME_COVER_SPINE,
+                              CrossPointSettings::HOME_COVER_PATTERN, CrossPointSettings::HOME_COVER_PAGE}));
   add(SettingInfo::Toggle(StrId::STR_LIBRARY_USE_METADATA, &CrossPointSettings::libraryUseMetadata,
                           "libraryUseMetadata", StrId::STR_CAT_DISPLAY));
   add(SettingInfo::Toggle(StrId::STR_SUNLIGHT_FADING_FIX, &CrossPointSettings::fadingFix, "fadingFix",
