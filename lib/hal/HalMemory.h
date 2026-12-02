@@ -20,6 +20,18 @@ class HalMemory {
   // Never falls back to internal RAM. Null on allocation failure or absent PSRAM.
   static PsramBuffer allocatePsram(size_t bytes);
 
+  // While one is alive, malloc and new place blocks of every size in PSRAM first (internal heap
+  // only when PSRAM is full), not just those above CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL. For data
+  // kept a long time in many small blocks, which would otherwise use up internal heap. It applies
+  // to all tasks, so keep it short. No effect without PSRAM; capability allocations are unchanged.
+  class PreferPsramScope {
+   public:
+    PreferPsramScope();
+    ~PreferPsramScope();
+    PreferPsramScope(const PreferPsramScope&) = delete;
+    PreferPsramScope& operator=(const PreferPsramScope&) = delete;
+  };
+
   // Default-capability memory includes PSRAM when registered with the allocator.
   static HeapStats getDefaultHeap();
   static HeapStats getInternalHeap();

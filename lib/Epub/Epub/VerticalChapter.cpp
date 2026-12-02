@@ -14,6 +14,7 @@
 
 #include "../Epub.h"
 #include "RubySize.h"
+#include "VerticalBatch.h"
 #include "htmlEntities.h"
 
 namespace {
@@ -154,7 +155,11 @@ struct ChapterBuilder {
 
   uint8_t currentStyle() const { return boldDepth > 0 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR; }
 
+  // The pages stay in memory while the chapter is open, in many small blocks (short pages, the
+  // ruby strings). Copied into PSRAM, they leave internal heap to the layout of the next chapter or
+  // a relayout, the dictionary and the fonts; kept there, they used it up.
   static void onPageReady(void* ctx, const VerticalPage& page) {
+    vertical_batch::PreferPsramScope inPsram;
     static_cast<ChapterBuilder*>(ctx)->pages.push_back(page);
   }
 
@@ -162,7 +167,8 @@ struct ChapterBuilder {
     if (!finalFlush && layout.pendingCount() == 0) return;
     auto done = layout.layoutPages(this, &onPageReady, finalFlush);
     layout.reset();
-    for (auto& p : done) pages.push_back(std::move(p));
+    vertical_batch::PreferPsramScope inPsram;
+    for (const auto& p : done) pages.push_back(p);
   }
 
   void pushRun(std::string base, std::string ruby) {

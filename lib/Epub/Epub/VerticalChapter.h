@@ -15,8 +15,8 @@ class GfxRenderer;
 // from Matcha Reader. This loader is CrossInk's own, written for boards with PSRAM: it parses the
 // chapter XHTML once (paragraphs, bold, and <ruby>/<rt> furigana) and keeps the laid-out pages in
 // memory while the chapter is open, instead of Matcha's incremental SD page cache. A page is
-// about 20 bytes per character, so a 30k-character chapter holds roughly 600 KB; vectors this
-// size are placed in PSRAM by the allocator.
+// about 20 bytes per character, so a 30k-character chapter holds roughly 600 KB, all of it,
+// small blocks included, in PSRAM.
 class VerticalChapter {
  public:
   struct Options {
