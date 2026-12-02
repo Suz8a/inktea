@@ -289,6 +289,7 @@ void StatusBarSettingsActivity::openOptionPicker() {
                        listNav.requestSelection(selectedIndex);
                        requestUpdate();
                      });
+    optionPopup.markCurrentOption();
     requestUpdate();
     return;
   }
@@ -300,6 +301,7 @@ void StatusBarSettingsActivity::openOptionPicker() {
       SETTINGS.saveToFile();
       requestUpdate();
     });
+    optionPopup.markCurrentOption();
     requestUpdate();
     return;
   }
@@ -324,6 +326,7 @@ void StatusBarSettingsActivity::openOptionPicker() {
                        listNav.requestSelection(selectedIndex);
                        requestUpdate();
                      });
+    optionPopup.markCurrentOption();
     requestUpdate();
     return;
   }
@@ -357,6 +360,7 @@ void StatusBarSettingsActivity::openOptionPicker() {
                        listNav.requestSelection(selectedIndex);
                        requestUpdate();
                      });
+    optionPopup.markCurrentOption();
     requestUpdate();
     return;
   }
@@ -423,6 +427,7 @@ void StatusBarSettingsActivity::openOptionPicker() {
     listNav.requestSelection(selectedIndex);
     requestUpdate();
   });
+  optionPopup.markCurrentOption();
   requestUpdate();
 }
 

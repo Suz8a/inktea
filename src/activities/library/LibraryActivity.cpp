@@ -680,6 +680,7 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
   } else {
     actionPopup.show(StrId::STR_LIBRARY_SORT_BY, choices, 7, static_cast<int>(sort), std::move(onSelect));
   }
+  actionPopup.markCurrentOption();
   if (index.isOpen() && index.header().formatVersion < 4)
     actionPopup.setDisabledOptions(buttonOnly ? std::vector<bool>{false, false, false, false, false, false, true, true}
                                               : std::vector<bool>{false, false, false, false, false, true, true});

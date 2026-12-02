@@ -236,6 +236,7 @@ void ControlsOptionsActivity::openEnumOptionPicker(const SettingInfo& setting) {
         }
       },
       note);
+  optionPopup.markCurrentOption();
   if (setting.valuePtr == &CrossPointSettings::menuNavigation) {
     menuNavigationNote.apply(optionPopup);
   }

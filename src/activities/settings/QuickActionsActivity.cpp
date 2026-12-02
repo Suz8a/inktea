@@ -138,6 +138,7 @@ void QuickActionsActivity::editShortcut() {
     draftTrigger = triggers[selected];
     showOverview();
   });
+  popup.markCurrentOption();
   popup.setCancelCallback([this] { showOverview(); });
 }
 
@@ -154,6 +155,7 @@ void QuickActionsActivity::editSlot(uint8_t slot) {
     draftSlots[slot] = actions[selected];
     showOverview();
   });
+  popup.markCurrentOption();
   popup.setCancelCallback([this] { showOverview(); });
 }
 

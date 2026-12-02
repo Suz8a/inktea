@@ -125,6 +125,7 @@ void DictionarySelectActivity::onEnter() {
       popupSelectionMade = true;
       finishSelection();
     });
+    optionPopup.markCurrentOption();
     requestUpdate();
     return;
   }

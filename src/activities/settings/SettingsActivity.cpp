@@ -667,6 +667,7 @@ void SettingsActivity::openEnumOptionPicker(const SettingInfo& setting) {
         requestUpdate();
       },
       note);
+  optionPopup.markCurrentOption();
   if (setting.valuePtr == &CrossPointSettings::menuNavigation) {
     menuNavigationNote.apply(optionPopup);
   }
@@ -831,6 +832,7 @@ void SettingsActivity::openLanguagePicker() {
         // Installation starts on the next loop, after this callback returns.
       },
       OptionPopup::Note(tr(STR_LANGUAGE), note));
+  optionPopup.markCurrentOption();
   requestUpdate();
 }
 
@@ -1096,6 +1098,7 @@ void SettingsActivity::onTabEvent(const fui::ActionEvent& event, void* user) {
   if (self->optionPopup.isActive()) return;
   if (event.value < 0 || event.value >= categoryCount) return;
   self->selectedSettingIndex = 0;
+  self->touchRowSelectionHidden = UITheme::isInktea();
   self->enterCategory(event.value);
   self->topIndex = 0;
   // The switched-to tab repaints as the selected pill; a flash overlay on top
@@ -1109,6 +1112,7 @@ void SettingsActivity::onRowEvent(const fui::ActionEvent& event, void* user) {
   if (event.value < 0 || event.value >= static_cast<int16_t>(self->settingsCount)) return;
   if ((*self->currentSettings)[event.value].type == SettingType::SECTION_HEADER) return;
   self->selectedSettingIndex = event.value + 1;
+  self->touchRowSelectionHidden = UITheme::isInktea();
   if (self->isFileBrowserView()) self->showSettingSelection = false;
   // Most rows repaint a different surface (popup, sub-activity, new value);
   // a lingering tap flash would gray an unrelated element.
@@ -1342,6 +1346,7 @@ void SettingsActivity::loop() {
     }
     selectedSettingIndex = index;
     showSettingSelection = true;
+    touchRowSelectionHidden = false;
     if (selectedSettingIndex == 0) {
       topIndex = 0;
     } else {
@@ -1372,6 +1377,7 @@ void SettingsActivity::loop() {
     const auto changeCategory = [this, &hasChangedCategory](const bool forward) {
       hasChangedCategory = true;
       showSettingSelection = true;
+      touchRowSelectionHidden = false;
       enterCategory(forward ? ButtonNavigator::nextIndex(selectedCategoryIndex, categoryCount)
                             : ButtonNavigator::previousIndex(selectedCategoryIndex, categoryCount));
       requestUpdate();
@@ -1640,6 +1646,7 @@ void SettingsActivity::toggleCurrentSetting() {
           SETTINGS.saveToFile();
           rebuildSettingsLists();
         });
+        optionPopup.markCurrentOption();
         requestUpdate();
         return;
       }
@@ -2151,7 +2158,9 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
   fui::ListProps props;
   props.items = items.data();
   props.count = static_cast<uint16_t>(items.size());
-  props.selectedIndex = static_cast<int16_t>(selectedSettingIndex - 1);  // -1 = tab band focused
+  // -1 = tab band focused, or no row selected after a tap
+  props.selectedIndex =
+      touchRowSelectionHidden ? static_cast<int16_t>(-1) : static_cast<int16_t>(selectedSettingIndex - 1);
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   props.valueInset = 8;               // air between the value and the row edge
