@@ -15,6 +15,8 @@
 #include "FilenameFontSystem.h"
 #include "MappedInputManager.h"
 #include "SdCardFontSystem.h"
+#include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 #include "util/DictionaryActivityUtils.h"
 #include "util/JapaneseDictionaryConfig.h"
@@ -648,7 +650,38 @@ void JapaneseLookupActivity::drawFooter() {
   const int left = panel_.x + ps_.pad;
   const int top = panel_.y + panel_.height - ps_.footerH;
   const int textY = top + (ps_.footerH - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
-  if (static_cast<size_t>(screen_) + 1 < screenStarts_.size()) {
+  const bool more = static_cast<size_t>(screen_) + 1 < screenStarts_.size();
+  moreRect_ = {};
+  if (ps_.footerLabel) {
+    renderer.drawLine(left, top, panel_.x + panel_.width - ps_.pad, top, true);
+    int labelEnd = left;
+    if (more) {
+      const int ty = top + ps_.footerH / 2 - 4;
+      const int xs[] = {left, left + 12, left + 6};
+      const int ys[] = {ty, ty, ty + 8};
+      renderer.fillPolygon(xs, ys, 3, true);
+      renderer.drawText(SMALL_FONT_ID, left + 20, textY, tr(STR_MORE), true);
+      labelEnd = left + 20 + renderer.getTextWidth(SMALL_FONT_ID, tr(STR_MORE));
+      // At least 44 px wide and as high as the footer.
+      moreRect_ = {panel_.x + ps_.border, top, std::max(44, labelEnd + ps_.pad - panel_.x - ps_.border), ps_.footerH};
+    }
+    if (depth_ > 0) {
+      const int dotsW = depth_ * 8 - 4;
+      const int dotsX = panel_.x + (panel_.width - dotsW) / 2;
+      for (int d = 0; d < depth_; ++d) renderer.fillRect(dotsX + d * 8, top + ps_.footerH / 2 - 2, 4, 4, true);
+    }
+    if (!tabs_.empty()) {
+      const Tab& tab = tabs_[static_cast<size_t>(tabOf(entryIndex_))];
+      if (tab.count > 1) {
+        char position[16];
+        snprintf(position, sizeof(position), "%d/%d", entryIndex_ - tab.first + 1, tab.count);
+        const int w = renderer.getTextWidth(SMALL_FONT_ID, position);
+        renderer.drawText(SMALL_FONT_ID, panel_.x + panel_.width - ps_.pad - w, textY, position, true);
+      }
+    }
+    return;
+  }
+  if (more) {
     // A small downward triangle: more of this entry on the next screen.
     const int ty = top + ps_.footerH / 2 - 4;
     const int xs[] = {left, left + 12, left + 6};
@@ -671,6 +704,72 @@ void JapaneseLookupActivity::drawFooter() {
                                                    std::max(1, centreRight - centreLeft));
   const int shownW = renderer.getTextWidth(SMALL_FONT_ID, shown.c_str());
   renderer.drawText(SMALL_FONT_ID, centreLeft + (centreRight - centreLeft - shownW) / 2, textY, shown.c_str(), true);
+}
+
+// inktea: a message about saving as a standard notification card (white, 2 px frame, 8 px white halo) with a
+// check or problem glyph, near the bottom of the body. The footer carries no message.
+void JapaneseLookupActivity::drawNoticeCard() {
+  const bool good = notice_ == tr(STR_JP_WORD_ALREADY_SAVED);
+  const freeink::Icon& icon = good ? icon_ik_check_28 : icon_ik_problem_28;
+  constexpr int kHalo = 8;
+  constexpr int kPadX = 20;
+  constexpr int kPadY = 12;
+  constexpr int kGap = 10;
+  const int maxText = panel_.width - 2 * (ps_.pad + kHalo + kPadX) - icon.w - kGap;
+  const std::string shown = renderer.truncatedText(UI_12_FONT_ID, notice_.c_str(), std::max(1, maxText));
+  const int textW = renderer.getTextWidth(UI_12_FONT_ID, shown.c_str());
+  const int textH = renderer.getLineHeight(UI_12_FONT_ID);
+  const int w = 2 * kPadX + icon.w + kGap + textW;
+  const int h = std::max<int>(icon.h, textH) + 2 * kPadY;
+  const int x = panel_.x + (panel_.width - w) / 2;
+  const int y = std::max(bodyTop_, bodyBottom_ - h - 40);
+  renderer.fillRoundedRect(x - ps_.border - kHalo, y - ps_.border - kHalo, w + 2 * (ps_.border + kHalo),
+                           h + 2 * (ps_.border + kHalo), ps_.panelRadius + ps_.border + kHalo, Color::White);
+  renderer.fillRoundedRect(x, y, w, h, ps_.panelRadius, Color::White);
+  renderer.drawRoundedRect(x, y, w, h, ps_.border, ps_.panelRadius, true);
+  drawLucideIcon(renderer, icon, x + kPadX, y + (h - icon.h) / 2);
+  renderer.drawText(UI_12_FONT_ID, x + kPadX + icon.w + kGap, y + (h - textH) / 2, shown.c_str(), true);
+}
+
+// inktea: nothing found. A short card keeps the page above it readable: the looked-up text, then a problem glyph
+// and the message.
+void JapaneseLookupActivity::drawCompactEmpty() {
+  const char* message = DictIndex::isAvailable() ? tr(STR_JP_NO_ENTRY) : tr(STR_JP_DICT_NOT_INSTALLED);
+  std::string shown;
+  const auto* p = reinterpret_cast<const unsigned char*>(scanText_.c_str());
+  for (int n = 0; n < 6; ++n) {
+    const uint32_t cp = utf8NextCodepoint(&p);
+    if (!cp) break;
+    utf8AppendCodepoint(cp, shown);
+  }
+  const int lineH = renderer.getLineHeight(fontId_);
+  const int messageH = renderer.getLineHeight(UI_12_FONT_ID);
+  const freeink::Icon& icon = icon_ik_problem_28;
+  const int rowH = std::max<int>(icon.h, messageH);
+  const int newH = ps_.border + 2 * ps_.pad + lineH + ps_.pad + rowH + 2 * ps_.pad;
+  const int screenH = renderer.getScreenHeight();
+  const bool atBottom = panel_.y + panel_.height / 2 > screenH / 2;
+  if (atBottom) panel_.y += panel_.height - newH;
+  panel_.height = newH;
+  renderer.fillRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, ps_.panelRadius, Color::White);
+  renderer.drawRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, ps_.border, ps_.panelRadius, true);
+  const int left = panel_.x + 2 * ps_.pad;
+  int y = panel_.y + ps_.border + ps_.pad + ps_.pad;
+  // The close mark keeps a 44 px square; any tap closes an empty panel.
+  closeRect_ = {panel_.x + panel_.width - ps_.border - ps_.tabH, panel_.y + ps_.border, ps_.tabH, ps_.tabH};
+  const int cross = 13;
+  renderer.drawLine(closeRect_.x + cross, closeRect_.y + cross, closeRect_.x + ps_.tabH - cross,
+                    closeRect_.y + ps_.tabH - cross, 2, true);
+  renderer.drawLine(closeRect_.x + cross, closeRect_.y + ps_.tabH - cross, closeRect_.x + ps_.tabH - cross,
+                    closeRect_.y + cross, 2, true);
+  renderer.ensureSdCardFontReady(fontId_, shown.c_str(), 0x03);
+  renderer.drawText(fontId_, left, y, shown.c_str(), true, EpdFontFamily::BOLD);
+  y += lineH + ps_.pad;
+  drawLucideIcon(renderer, icon, left, y + (rowH - icon.h) / 2);
+  const int textX = left + icon.w + 10;
+  const std::string text = renderer.truncatedText(UI_12_FONT_ID, message, panel_.x + panel_.width - ps_.pad - textX);
+  renderer.drawText(UI_12_FONT_ID, textX, y + (rowH - messageH) / 2, text.c_str(), true);
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
 void JapaneseLookupActivity::layoutPanel() {
@@ -1200,6 +1299,10 @@ void JapaneseLookupActivity::loop() {
       showTab(tabOf(entryIndex_) + (x < panel_.x + panel_.width / 2 ? -1 : 1));
       return;
     }
+    if (moreRect_.width > 0 && hits(moreRect_)) {
+      forward();
+      return;
+    }
     // A little slack around the Save button.
     if (context_.canSave && x >= saveRect_.x - 6 && x < saveRect_.x + saveRect_.width + 6 && y >= saveRect_.y &&
         y < saveRect_.y + saveRect_.height + 6) {
@@ -1256,6 +1359,10 @@ void JapaneseLookupActivity::render(RenderLock&&) {
   // Drawn once, before the first panel: it stays in the framebuffer while the panel is open.
   if (!panelShown_) markWord();
   panelShown_ = true;
+  if (entries_.empty() && ps_.compactEmpty) {
+    drawCompactEmpty();
+    return;
+  }
   renderer.fillRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, ps_.panelRadius, Color::White);
   renderer.drawRoundedRect(panel_.x, panel_.y, panel_.width, panel_.height, ps_.border, ps_.panelRadius, true);
   const int left = panel_.x + ps_.pad;
@@ -1315,7 +1422,7 @@ void JapaneseLookupActivity::render(RenderLock&&) {
           const int tw = renderer.getTextWidthScaled(fontId_, chip.c_str(), kChipScale);
           const int cw = tw + 10;
           if (cx + cw > panel_.x + panel_.width - ps_.pad) break;
-          renderer.drawRoundedRect(cx, y + 1, cw, line.height - 2, 1, 5, true);
+          renderer.drawRoundedRect(cx, y + 1, cw, line.height - 2, 1, ps_.chipRadius, true);
           renderer.drawTextScaled(fontId_, cx + 5, y + 3, chip.c_str(), kChipScale, true);
           cx += cw + 4;
         }
@@ -1336,5 +1443,6 @@ void JapaneseLookupActivity::render(RenderLock&&) {
   renderer.ensureSdCardFontReady(fontId_, chromeText().c_str(), 0x03);
   drawTabs();
   drawFooter();
+  if (ps_.noticeCard && !notice_.empty()) drawNoticeCard();
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

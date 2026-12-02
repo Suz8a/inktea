@@ -83,6 +83,12 @@ struct LookupPanelStyle {
   int saveW = 52;
   int saveH = 48;
   int margin = 8;
+  int chipRadius = 5;
+  // inktea: a rule above the footer, a "More" label beside the triangle (tappable), the dots centred and the
+  // position at the right; messages as a framed notice card in the body; a compact card when nothing is found.
+  bool footerLabel = false;
+  bool noticeCard = false;
+  bool compactEmpty = false;
 };
 
 // Geometry of the reader drawer (EpubReaderDrawerActivity). Defaults are the existing constants.

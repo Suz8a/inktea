@@ -131,6 +131,7 @@ class JapaneseLookupActivity final : public Activity {
   std::vector<PanelRect> tabRects_;  // by tab; empty width when scrolled out of the strip
   PanelRect closeRect_{};
   PanelRect saveRect_{};
+  PanelRect moreRect_{};  // the footer's "More" label, when the theme draws one
   int firstTab_ = 0;
   std::string matchedText_;  // the looked-up word as written on the page
   bool saved_ = false;       // the current entry is already a study word
@@ -198,6 +199,8 @@ class JapaneseLookupActivity final : public Activity {
   void showTab(int tab);
   void drawTabs();
   void drawFooter();
+  void drawNoticeCard();
+  void drawCompactEmpty();
   std::string chromeText() const;
   void updateSaved();
   void saveWord();

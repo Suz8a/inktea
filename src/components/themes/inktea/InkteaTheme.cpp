@@ -377,6 +377,11 @@ LookupPanelStyle InkteaTheme::lookupPanelStyle() const {
   style.footerH = 44;
   style.saveW = 56;
   style.saveH = 48;
+  style.activeBarH = 3;
+  style.chipRadius = 8;
+  style.footerLabel = true;
+  style.noticeCard = true;
+  style.compactEmpty = true;
   return style;
 }
 
