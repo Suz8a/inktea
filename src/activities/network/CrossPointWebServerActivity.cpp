@@ -584,7 +584,41 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
   int startY = subHeaderTop + metrics.tabBarHeight + metrics.verticalSpacing * 2;
   int height10 = renderer.getLineHeight(UI_10_FONT_ID);
-  if (isApMode) {
+  if (isApMode && UITheme::isInktea()) {
+    // inktea: two framed cards, each with a bold centred instruction over a QR code and the text beside it.
+    const int cardX = safe.x + 16;
+    const int cardW = pageWidth - 32;
+    int y = subHeaderTop + 44 + 12;
+    const auto card = [&](const char* title, const std::string& qrText, const char* line1, const char* line2) {
+      const auto lines = renderer.wrappedText(UI_10_FONT_ID, title, cardW - 32, 2, EpdFontFamily::BOLD);
+      const int titleH = static_cast<int>(lines.size()) * height10;
+      const int h = 16 + titleH + 8 + QR_CODE_HEIGHT + 16;
+      renderer.drawRoundedRect(cardX, y, cardW, h, 2, 18, true);
+      int ty = y + 16;
+      for (const auto& line : lines) {
+        const int tw = renderer.getTextWidth(UI_10_FONT_ID, line.c_str(), EpdFontFamily::BOLD);
+        renderer.drawText(UI_10_FONT_ID, cardX + (cardW - tw) / 2, ty, line.c_str(), true, EpdFontFamily::BOLD);
+        ty += height10;
+      }
+      ty += 8;
+      QrUtils::drawQrCode(renderer, Rect(cardX + 16, ty, QR_CODE_WIDTH, QR_CODE_HEIGHT), qrText);
+      const int tx = cardX + 16 + QR_CODE_WIDTH + 16;
+      const int tw = cardX + cardW - 16 - tx;
+      const int midY = ty + QR_CODE_HEIGHT / 2 - (line2 != nullptr ? height10 / 2 + 6 : height10 / 2);
+      const int font1 = renderer.getTextWidth(UI_10_FONT_ID, line1) <= tw ? UI_10_FONT_ID : SMALL_FONT_ID;
+      renderer.drawText(font1, tx, midY, renderer.truncatedText(font1, line1, tw).c_str(), true);
+      if (line2 != nullptr)
+        renderer.drawText(SMALL_FONT_ID, tx, midY + height10 + 2,
+                          renderer.truncatedText(SMALL_FONT_ID, line2, tw).c_str(), true);
+      y += h + 12;
+    };
+    // follows spec at https://github.com/zxing/zxing/wiki/Barcode-Contents#wi-fi-network-config-android-ios-11
+    card(tr(STR_CONNECT_WIFI_HINT), std::string("WIFI:T:nopass;S:") + connectedSSID + ";;", connectedSSID.c_str(),
+         nullptr);
+    const std::string hostnameUrl = std::string("http://") + AP_HOSTNAME + ".local/";
+    const std::string ipUrl = tr(STR_OR_HTTP_PREFIX) + connectedIP + "/";
+    card(tr(STR_OPEN_URL_HINT), hostnameUrl, hostnameUrl.c_str(), ipUrl.c_str());
+  } else if (isApMode) {
     // AP mode display
     renderer.drawText(UI_10_FONT_ID, safe.x + metrics.contentSidePadding, startY, tr(STR_CONNECT_WIFI_HINT), true,
                       EpdFontFamily::BOLD);

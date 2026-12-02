@@ -7,6 +7,7 @@
 #include "CalibreUploadProgress.h"
 #include "activities/Activity.h"
 #include "activities/ScreenTransitionRefresh.h"
+#include "components/themes/BaseTheme.h"
 #include "network/CrossPointWebServer.h"
 
 enum class CalibreConnectState { WIFI_SELECTION, SERVER_STARTING, SERVER_RUNNING, ERROR };
@@ -31,6 +32,7 @@ class CalibreConnectActivity final : public Activity {
   bool returnToReader = false;
 
   void renderServerRunning() const;
+  void renderInktea(const Rect& safe, int top);
 
   void onWifiSelectionComplete(bool connected);
   void startWebServer();

@@ -21,10 +21,12 @@
 #include "SilentRestart.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
 #include "activities/home/FileBrowserActivity.h"
+#include "components/InkteaCardFlow.h"
 #include "components/TouchActionButtons.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 
@@ -41,7 +43,11 @@ constexpr uint8_t BROADCAST_MAC[nearby::MAC_BYTES] = {0xff, 0xff, 0xff, 0xff, 0x
 constexpr uint8_t RESULT_OK = 0;
 constexpr uint8_t RESULT_FAILED = 1;
 constexpr uint8_t REJECT_USER = 1;
+// inktea: the buttons of the card the last render drew; touch hits use the same rectangles.
+TouchActionButtons::Layout sInkteaButtons;
+
 TouchActionButtons::Layout touchActionLayout(const Rect& screen, const uint8_t count) {
+  if (UITheme::isInktea() && sInkteaButtons.count == count) return sInkteaButtons;
   constexpr int sideMargin = 24;
   constexpr int bottomMargin = 12;
   const int totalHeight =
@@ -704,6 +710,11 @@ void NearbyBookTransferActivity::buildMenuScreen(UiApp::ScreenType& screen) {
     } else if (state_ == State::CollisionPrompt) {
       items[i].label = i == 0 ? tr(STR_REPLACE) : (i == 1 ? tr(STR_KEEP_BOTH) : tr(STR_CANCEL));
     }
+    if (UITheme::isInktea()) {
+      items[i].icon = fui::bitmapFromIcon(state_ == State::ChooseReceiveAction
+                                              ? (i == 0 ? icon_ik_receive_file_24 : icon_ik_files_24)
+                                              : (state_ == State::DeviceList ? icon_ik_device_24 : icon_ik_file_24));
+    }
     items[i].actionValue = static_cast<int16_t>(i);
   }
 
@@ -782,6 +793,16 @@ void NearbyBookTransferActivity::loop() {
     }
   }
 
+  if (UITheme::isInktea() && mappedInput.hasTouch() && sInkteaButtons.count == 1 && !isMenuState() &&
+      state_ != State::OfferPrompt && state_ != State::CollisionPrompt && state_ != State::Success &&
+      mappedInput.wasScreenTouchDown(tx, ty)) {
+    // The card's single Cancel / OK button acts like Back.
+    if (TouchActionButtons::indexAt(sInkteaButtons, tx, ty) == 0) {
+      exitAfterRadio();
+      return;
+    }
+  }
+
   if (isMenuState() && uiReady_) {
     const fui::InputSnapshot snap = touchSnapshotFrom(mappedInput);
     if (snap.touchPressed || snap.touchReleased) {
@@ -823,6 +844,110 @@ void NearbyBookTransferActivity::render(RenderLock&&) {
     UITheme::drawCenteredWrappedTextAtCenter(renderer, textArea, font, centerY + offset, text, maxLines);
   };
   uiReady_ = false;
+  if (UITheme::isInktea() && !isMenuState()) {
+    // inktea: framed cards with their buttons inside (the same layout the touch handler hits).
+    char sizeText[48];
+    snprintf(sizeText, sizeof(sizeText), tr(STR_NEARBY_TRANSFER_SIZE), static_cast<unsigned long>(offeredFileSize_));
+    const char* cancel = tr(STR_CANCEL);
+    const char* ok = tr(STR_OK);
+    const char* confirmLabel = state_ == State::OfferPrompt ? tr(STR_ACCEPT)
+                               : FsHelpers::hasPngExtension(finalPath_) || FsHelpers::hasBmpExtension(finalPath_)
+                                   ? tr(STR_OPEN)
+                                   : tr(STR_READ);
+    const char* two[] = {confirmLabel, state_ == State::OfferPrompt ? cancel : tr(STR_BACK)};
+    const char* oneCancel[] = {cancel};
+    const char* oneOk[] = {ok};
+    const Rect body{safe.x, header.y + header.height, safe.width, safe.y + safe.height - header.y - header.height};
+    sInkteaButtons = TouchActionButtons::Layout();
+    if (state_ == State::CollisionPrompt) {
+      // The file name in a framed row over three framed buttons.
+      const int x = safe.x + 24;
+      const int w = safe.width - 48;
+      const int top = centerY - 110;
+      renderer.drawRoundedRect(x, top, w, 44, 2, 12, true);
+      const std::string name = renderer.truncatedText(SMALL_FONT_ID, offeredFileName_.c_str(), w - 24);
+      const int nw = renderer.getTextWidth(SMALL_FONT_ID, name.c_str());
+      renderer.drawText(SMALL_FONT_ID, x + (w - nw) / 2, top + (44 - renderer.getLineHeight(SMALL_FONT_ID)) / 2,
+                        name.c_str(), true);
+      sInkteaButtons = TouchActionButtons::vertical(Rect{x, top + 44 + 20, w, 3 * 44 + 2 * 8}, 3, 44, 8);
+      const char* labels[] = {tr(STR_REPLACE), tr(STR_KEEP_BOTH), cancel};
+      TouchActionButtons::drawFramed(renderer, sInkteaButtons, labels, 0, -1, UI_10_FONT_ID);
+    } else {
+      InkteaCardFlow::Flow flow(renderer, body);
+      sInkteaButtons = flow.run(true, 2, 5, [&](InkteaCardFlow::Flow& f) {
+        switch (state_) {
+          case State::Listening:
+            f.text(UI_12_FONT_ID, tr(STR_NEARBY_TRANSFER_LISTENING), EpdFontFamily::BOLD);
+            f.text(SMALL_FONT_ID, destinationFolder_.c_str());
+            f.buttons(1, oneCancel, 0);
+            break;
+          case State::Discovering:
+            f.text(UI_12_FONT_ID, tr(STR_NEARBY_TRANSFER_DISCOVERING), EpdFontFamily::BOLD);
+            f.buttons(1, oneCancel, 0);
+            break;
+          case State::WaitingForApproval:
+            f.text(UI_12_FONT_ID, tr(STR_NEARBY_TRANSFER_WAITING_APPROVAL), EpdFontFamily::BOLD);
+            f.text(SMALL_FONT_ID, peers_[selectedIndex_].name.data());
+            f.buttons(1, oneCancel, 0);
+            break;
+          case State::Validating:
+            f.text(UI_12_FONT_ID, tr(STR_NEARBY_TRANSFER_VALIDATING), EpdFontFamily::BOLD);
+            f.buttons(1, oneCancel, 0);
+            break;
+          case State::OfferPrompt:
+            f.text(UI_12_FONT_ID, tr(STR_NEARBY_TRANSFER_INCOMING), EpdFontFamily::BOLD);
+            f.text(SMALL_FONT_ID, senderName_.c_str());
+            f.text(SMALL_FONT_ID, offeredFileName_.c_str());
+            f.text(SMALL_FONT_ID, sizeText);
+            f.buttons(2, two, 0);
+            break;
+          case State::Sending:
+          case State::Receiving: {
+            f.text(UI_12_FONT_ID,
+                   state_ == State::Sending ? tr(STR_NEARBY_TRANSFER_SENDING) : tr(STR_NEARBY_TRANSFER_RECEIVING),
+                   EpdFontFamily::BOLD);
+            const uint64_t total = std::max<uint64_t>(1, session_.totalBytes());
+            f.bar(static_cast<int>(session_.transferredBytes() * 100 / total));
+            f.buttons(1, oneCancel, 0);
+            break;
+          }
+          case State::Success:
+            f.text(UI_12_FONT_ID,
+                   mode_ == Mode::Receive ? tr(STR_NEARBY_TRANSFER_RECEIVED) : tr(STR_NEARBY_TRANSFER_SENT),
+                   EpdFontFamily::BOLD);
+            f.text(SMALL_FONT_ID, mode_ == Mode::Receive ? finalPath_.c_str() : offeredFileName_.c_str());
+            if (mode_ == Mode::Receive) {
+              f.buttons(2, two, 0);
+            } else {
+              f.buttons(1, oneOk, 0);
+            }
+            break;
+          case State::Error:
+            f.text(UI_12_FONT_ID, tr(STR_NEARBY_TRANSFER_FAILED), EpdFontFamily::BOLD);
+            f.text(SMALL_FONT_ID, errorMessage_.c_str());
+            f.buttons(1, oneOk, 0);
+            break;
+          default:
+            break;
+        }
+      });
+    }
+    drewReceivingScreen = state_ == State::Receiving;
+    const bool touch = mappedInput.hasTouch();
+    if (!touch) {
+      const char* back = state_ == State::Success && mode_ != Mode::Receive ? "" : cancel;
+      const char* confirmHint = state_ == State::CollisionPrompt ? tr(STR_SELECT)
+                                : state_ == State::OfferPrompt   ? tr(STR_ACCEPT)
+                                : state_ == State::Success       ? (mode_ == Mode::Receive ? confirmLabel : ok)
+                                : state_ == State::Error         ? ok
+                                                                 : "";
+      const auto labels = mappedInput.mapLabels(back, confirmHint, "", "");
+      GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    }
+    renderer.displayBuffer(screenTransitionRefresh_.modeFor(static_cast<uint8_t>(state_)));
+    if (drewReceivingScreen) receivingScreenDrawn_.store(true, std::memory_order_release);
+    return;
+  }
   if (isMenuState()) {
     renderUiApp(app_, uiTarget_);
     uiReady_ = true;

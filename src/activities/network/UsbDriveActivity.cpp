@@ -11,6 +11,7 @@
 #include "SilentRestart.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
 #include "components/CompactHeader.h"
+#include "components/InkteaCardFlow.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -171,6 +172,15 @@ void UsbDriveActivity::render(RenderLock&&) {
 void UsbDriveActivity::renderMessage(const char* message, const char* detail) const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  if (UITheme::isInktea()) {
+    // inktea: a framed card with a bold 25 px title and the detail in 17 px.
+    InkteaCardFlow::Flow flow(renderer, safe);
+    flow.run(true, 1, 2, [&](InkteaCardFlow::Flow& f) {
+      f.text(UI_12_FONT_ID, message, EpdFontFamily::BOLD);
+      f.text(SMALL_FONT_ID, detail);
+    });
+    return;
+  }
   const Rect textArea{safe.x + metrics.contentSidePadding, safe.y, safe.width - metrics.contentSidePadding * 2,
                       safe.height};
   int y = safe.y + safe.height / 2 - renderer.getLineHeight(UI_10_FONT_ID);

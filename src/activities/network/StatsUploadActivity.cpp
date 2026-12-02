@@ -22,6 +22,7 @@
 #include "activities/reader/BookStatsTracking.h"
 #include "activities/reader/EpubReaderUtils.h"
 #include "activities/reader/KOReaderSyncActivity.h"
+#include "components/InkteaCardFlow.h"
 #include "components/TouchActionButtons.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
@@ -1583,6 +1584,11 @@ bool StatsUploadActivity::cancelClippings(void* context) {
   return self.clippingCancelled;
 }
 
+namespace {
+// inktea: the buttons the last render drew (the touch handler hits the same rectangles).
+TouchActionButtons::Layout sInkteaButtons;
+}  // namespace
+
 void StatsUploadActivity::loop() {
   if (clippingCancelled) {
     mappedInput.suppressNextBackRelease();
@@ -1634,9 +1640,21 @@ void StatsUploadActivity::loop() {
     bool actionTapped = false;
     if (mappedInput.wasScreenTapped(x, y)) {
       const auto area = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-      const auto layout =
-          TouchActionButtons::vertical(Rect{area.x + 20, area.y + area.height - 80, area.width - 40, 56}, 1);
-      actionTapped = TouchActionButtons::indexAt(layout, x, y) == 0;
+      if (UITheme::isInktea()) {
+        // The framed card's buttons (Back, Sync) or the single Back button, as last drawn.
+        const auto& hit = sInkteaButtons;
+        const int index = TouchActionButtons::indexAt(hit, x, y);
+        if (index >= 0 && hit.count == 2 && hit.buttons[index].x < area.x + area.width / 2) {
+          mappedInput.suppressNextBackRelease();
+          leave();  // the left button of the confirmation is Back
+          return;
+        }
+        actionTapped = index >= 0;
+      } else {
+        const auto layout =
+            TouchActionButtons::vertical(Rect{area.x + 20, area.y + area.height - 80, area.width - 40, 56}, 1);
+        actionTapped = TouchActionButtons::indexAt(layout, x, y) == 0;
+      }
     }
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) || actionTapped) {
       if (state == State::Done) {
@@ -1698,6 +1716,10 @@ void StatsUploadActivity::render(RenderLock&&) {
   if (incomplete && listFailures) {
     snprintf(failureStatus, sizeof(failureStatus), "%s · %s", text, SyncLog::PATH);
     text = failureStatus;
+  }
+  if (UITheme::isInktea()) {
+    renderInktea(area, text, asking, running, listFailures, incomplete);
+    return;
   }
   int detailY =
       y + UITheme::drawCenteredWrappedText(renderer, area, UI_10_FONT_ID, y, text, 3, true, EpdFontFamily::REGULAR, 4) +
@@ -1817,6 +1839,140 @@ void StatsUploadActivity::render(RenderLock&&) {
   }
   // Mid-run, Back leaves the whole sync rather than one book or screen. When
   // done, Confirm also leaves, but a second Back hint would only repeat the first.
+  const auto labels = mappedInput.mapLabels(
+      mappedInput.withBackArrow(running ? tr(STR_EXIT) : tr(STR_BACK)), state == State::Done ? "" : action,
+      listFailures && failureScroll > 0 ? tr(STR_DIR_UP) : "", listFailures && failuresBelow ? tr(STR_DIR_DOWN) : "");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  renderer.displayBuffer();
+}
+
+void StatsUploadActivity::renderInktea(const Rect& area, const char* text, const bool asking, const bool running,
+                                       const bool listFailures, const bool incomplete) {
+  char counts[160];
+  snprintf(counts, sizeof(counts), tr(STR_FOLDER_SYNC_COUNTS), static_cast<unsigned>(uploaded),
+           static_cast<unsigned>(skipped), static_cast<unsigned>(failed));
+  char statsCount[48];
+  char clippingsCount[48];
+  char globalStatus[128];
+  const char* statsText =
+      ReadingSyncUpload::countLabel(statsCount, sizeof(statsCount), statsUploaded, statsFailed, false);
+  const char* clippingsText =
+      ReadingSyncUpload::countLabel(clippingsCount, sizeof(clippingsCount), clippingsUploaded, clippingsFailed, true);
+  const char* globalText = ReadingSyncUpload::globalStatusLabel(globalStatus, sizeof(globalStatus), globalResult,
+                                                                globalFailedStep, globalHttpCode);
+  const bool showResults = !(state == State::Ready && autoStart) && !asking;
+  const char* action = asking ? tr(STR_SYNC) : state == State::Done ? tr(STR_BACK) : "";
+  const int bodyTop = TouchHeaderBackButton::contentTop(renderer, mappedInput, area.y);
+  sInkteaButtons = TouchActionButtons::Layout();
+
+  if (listFailures) {
+    // The failed-books list: results as framed rows, failures as two-line rows, Back at the foot.
+    const int x = area.x + 16;
+    const int w = area.width - 32;
+    int y = bodyTop + 4;
+    const auto center = [&](const int font, const char* s, const EpdFontFamily::Style style) {
+      const std::string shown = renderer.truncatedText(font, s, w, style);
+      const int tw = renderer.getTextWidth(font, shown.c_str(), style);
+      renderer.drawText(font, area.x + (area.width - tw) / 2, y, shown.c_str(), true, style);
+      y += renderer.getLineHeight(font) + 6;
+    };
+    center(UI_10_FONT_ID, text, EpdFontFamily::REGULAR);
+    center(SMALL_FONT_ID, counts, EpdFontFamily::REGULAR);
+    y += 4;
+    const auto frameRow = [&](const char* label, const char* value) {
+      renderer.drawRoundedRect(x, y, w, 40, 1, 12, true);
+      const std::string valueShown = renderer.truncatedText(SMALL_FONT_ID, value, w / 2 - 13);
+      const int vw = renderer.getTextWidth(SMALL_FONT_ID, valueShown.c_str());
+      const std::string l = renderer.truncatedText(UI_10_FONT_ID, label, std::max(40, w - vw - 36));
+      renderer.drawText(UI_10_FONT_ID, x + 13, y + (40 - renderer.getLineHeight(UI_10_FONT_ID)) / 2, l.c_str(), true);
+      renderer.drawText(SMALL_FONT_ID, x + w - 13 - vw, y + (40 - renderer.getLineHeight(SMALL_FONT_ID)) / 2,
+                        valueShown.c_str(), true);
+      y += 40 + 6;
+    };
+    if (scope != Scope::Clippings) {
+      frameRow(tr(STR_ALL_TIME_STATS), globalText);
+      frameRow(tr(STR_READING_STATS), statsText);
+    }
+    if (scope != Scope::ReadingStats) frameRow(tr(STR_CLIPPINGS), clippingsText);
+    y += 6;
+    renderer.drawText(SMALL_FONT_ID, x + 2, y, tr(STR_FAILED_BOOKS), true, EpdFontFamily::BOLD);
+    y += renderer.getLineHeight(SMALL_FONT_ID) + 2;
+    renderer.drawLine(x, y, x + w, y, 1, true);
+    y += 8;
+    const auto buttons = TouchActionButtons::vertical(Rect{x, area.y + area.height - 80, w, 56}, 1);
+    const int bottom = buttons.buttons[0].y - 30;
+    failuresBelow = false;
+    for (size_t i = failureScroll; i < failures.size(); ++i) {
+      if (y + 56 > bottom) {
+        failuresBelow = true;
+        break;
+      }
+      const auto& failure = failures[i];
+      renderer.drawRoundedRect(x, y, w, 56, 1, 12, true);
+      const std::string name = renderer.truncatedText(UI_10_FONT_ID, failure.name.c_str(), w - 26);
+      renderer.drawText(UI_10_FONT_ID, x + 13, y + 4, name.c_str(), true);
+      std::string detail = ReadingSyncUpload::failureHeading(failure.parts & SyncPending::PROGRESS_BIT,
+                                                             failure.parts & SyncPending::STATS_BIT,
+                                                             failure.parts & SyncPending::CLIPPINGS_BIT);
+      if (!failure.reason.empty()) detail += ": " + failure.reason;
+      const std::string shown = renderer.truncatedText(SMALL_FONT_ID, detail.c_str(), w - 26);
+      renderer.drawText(SMALL_FONT_ID, x + 13, y + 4 + renderer.getLineHeight(UI_10_FONT_ID), shown.c_str(), true);
+      y += 56 + 6;
+    }
+    if (!failuresBelow && omittedFailureDetails > 0) {
+      char more[96];
+      snprintf(more, sizeof(more), tr(STR_SYNC_MORE_FAILURES_FORMAT), static_cast<unsigned>(omittedFailureDetails));
+      const int tw = renderer.getTextWidth(SMALL_FONT_ID, more);
+      renderer.drawText(SMALL_FONT_ID, area.x + (area.width - tw) / 2, buttons.buttons[0].y - 26, more, true);
+    }
+    const char* labels[] = {action};
+    TouchActionButtons::drawFramed(renderer, buttons, labels, 0, -1, UI_10_FONT_ID);
+    sInkteaButtons = buttons;
+  } else {
+    InkteaCardFlow::Flow flow(renderer, Rect{area.x, bodyTop, area.width, area.y + area.height - bodyTop});
+    const char* backLabel = tr(STR_BACK);
+    const char* labels2[] = {action, backLabel};
+    const char* labels1[] = {action};
+    const auto content = [&](InkteaCardFlow::Flow& f) {
+      if (showResults && state == State::Done) {
+        f.text(UI_12_FONT_ID, text, EpdFontFamily::BOLD);
+      } else {
+        f.text(UI_10_FONT_ID, text);
+      }
+      if (running && !currentBook.empty()) f.text(UI_10_FONT_ID, currentBook.c_str(), EpdFontFamily::BOLD, 1);
+      if (running && progressTotal > 0) {
+        const size_t done = std::min(progressDone, progressTotal);
+        const int percent = static_cast<int>(done * 100 / progressTotal);
+        char pct[16];
+        snprintf(pct, sizeof(pct), "%d%%", percent);
+        f.bar(percent);
+        f.text(SMALL_FONT_ID, pct);
+      }
+      if (incomplete && !listFailures) f.text(SMALL_FONT_ID, SyncLog::PATH, EpdFontFamily::REGULAR, 1);
+      if (asking) {
+        if (scope == Scope::Folder) f.text(SMALL_FONT_ID, path.c_str());
+        const auto url = KOREADER_STORE.getBaseUrl();
+        f.text(SMALL_FONT_ID, url.c_str());
+        f.buttons(2, labels2, 0);
+      } else if (showResults) {
+        if (!targeted()) f.text(SMALL_FONT_ID, counts);
+        if (!deferredBooks.empty() && state != State::Done) {
+          char review[64];
+          snprintf(review, sizeof(review), tr(STR_SYNC_TO_REVIEW_FORMAT), static_cast<unsigned>(deferredBooks.size()));
+          f.text(SMALL_FONT_ID, review, EpdFontFamily::REGULAR, 1);
+        }
+        if (scope != Scope::Clippings) {
+          f.row(tr(STR_ALL_TIME_STATS), globalText);
+          f.row(tr(STR_READING_STATS), statsText);
+        }
+        if (scope != Scope::ReadingStats) f.row(tr(STR_CLIPPINGS), clippingsText);
+        if (state == State::Done) f.buttons(1, labels1, 0);
+      }
+    };
+    sInkteaButtons = flow.run(true, 2, 5, content);
+    // Back (left) sits first for the confirmation: label order is [Sync (right), Back (left)] after the swap.
+  }
+
   const auto labels = mappedInput.mapLabels(
       mappedInput.withBackArrow(running ? tr(STR_EXIT) : tr(STR_BACK)), state == State::Done ? "" : action,
       listFailures && failureScroll > 0 ? tr(STR_DIR_UP) : "", listFailures && failuresBelow ? tr(STR_DIR_DOWN) : "");

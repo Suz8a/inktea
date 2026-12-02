@@ -16,6 +16,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 #include "util/OpdsDownloadFolder.h"
 
@@ -348,6 +349,16 @@ void OpdsSettingsActivity::buildListScreen(UiApp::ScreenType& screen) {
     if (i < BASE_ITEMS) item.value = values[i];
     item.toggle = i == 5;
     item.toggleChecked = editServer.useServerFilename;
+    if (UITheme::isInktea()) {
+      static const freeink::Icon* const icons[] = {
+          &icon_ik_opds_servers_24, &icon_ik_opds_server_url_24,     &icon_ik_username_24, &icon_ik_encrypted_24,
+          &icon_ik_file_24,         &icon_ik_use_server_filename_24, &icon_ik_files_24,    &icon_ik_delete_24};
+      item.icon = fui::bitmapFromIcon(*icons[std::min(i, 7)]);
+      if (i == 5) {
+        item.toggle = false;
+        item.valueIcon = uiSwitchBitmap(editServer.useServerFilename);
+      }
+    }
     item.actionValue = static_cast<int16_t>(i);
     items.push_back(item);
   }

@@ -9,6 +9,7 @@
 #include "PendingOverlayResume.h"
 #include "activities/Activity.h"
 #include "activities/reader/StatsUploadPayload.h"
+#include "components/themes/BaseTheme.h"
 #include "network/ReadingSyncUpload.h"
 #include "sync/ProgressBookIterator.h"
 #include "sync/SyncPending.h"
@@ -70,6 +71,8 @@ class StatsUploadActivity final : public Activity {
   bool preventAutoSleep() override { return state == State::Uploading || state == State::Preparing; }
 
  private:
+  // inktea: the framed-card rendering of the same states (rendering only).
+  void renderInktea(const Rect& area, const char* text, bool asking, bool running, bool listFailures, bool incomplete);
 #ifdef SIMULATOR
   friend struct SyncDiagnosticsSmokeTest;
 #endif

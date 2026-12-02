@@ -12,6 +12,8 @@
 #include "SilentRestart.h"
 #include "WifiSelectionActivity.h"
 #include "components/CompactHeader.h"
+#include "components/InkteaCardFlow.h"
+#include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -112,7 +114,8 @@ void CalibreConnectActivity::stopWebServer() {
 }
 
 void CalibreConnectActivity::loop() {
-  if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+  if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
+      (UITheme::isInktea() && TouchHeaderBackButton::wasTapped(mappedInput, renderer))) {
     exitRequested = true;
   }
 
@@ -175,7 +178,11 @@ void CalibreConnectActivity::render(RenderLock&&) {
 
   renderer.clearScreen();
 
-  CompactHeader::drawTitle(renderer, tr(STR_CALIBRE_WIRELESS));
+  if (UITheme::isInktea() && mappedInput.hasTouchHardware()) {
+    TouchHeaderBackButton::drawCompact(renderer, tr(STR_CALIBRE_WIRELESS));
+  } else {
+    CompactHeader::drawTitle(renderer, tr(STR_CALIBRE_WIRELESS));
+  }
   const auto height = renderer.getLineHeight(UI_10_FONT_ID);
   const auto top = safe.y + (pageHeight - height) / 2;
 
@@ -185,6 +192,11 @@ void CalibreConnectActivity::render(RenderLock&&) {
     renderer.drawCenteredText(UI_12_FONT_ID, top, tr(STR_CONNECTION_FAILED), true, EpdFontFamily::BOLD);
   } else if (state == CalibreConnectState::SERVER_RUNNING) {
     const int subHeaderTop = CompactHeader::contentTop(renderer);
+    if (UITheme::isInktea()) {
+      renderInktea(safe, subHeaderTop);
+      renderer.displayBuffer(screenTransitionRefresh.modeFor(static_cast<uint8_t>(state)));
+      return;
+    }
     GUI.drawSubHeader(renderer, Rect{safe.x, subHeaderTop, pageWidth, metrics.tabBarHeight}, connectedSSID.c_str());
 
     // Keep the network name and full address independently readable on narrow
@@ -238,4 +250,60 @@ void CalibreConnectActivity::render(RenderLock&&) {
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   }
   renderer.displayBuffer(screenTransitionRefresh.modeFor(static_cast<uint8_t>(state)));
+}
+
+// inktea: the network as a framed row, the setup steps and the transfer status as framed cards.
+void CalibreConnectActivity::renderInktea(const Rect& safe, const int top) {
+  const int x = safe.x + 16;
+  const int w = safe.width - 32;
+  int y = InkteaCardFlow::drawNetworkRow(renderer, safe, top, connectedSSID.c_str(), WiFi.RSSI()) + 12;
+  const int lh = renderer.getLineHeight(UI_10_FONT_ID);
+  const int lhSmall = renderer.getLineHeight(SMALL_FONT_ID);
+  const int l12 = lh;
+
+  // Setup card.
+  const std::string ipLabel = std::string(tr(STR_IP_ADDRESS_PREFIX)) + connectedIP;
+  const char* steps[] = {tr(STR_CALIBRE_INSTRUCTION_1), tr(STR_CALIBRE_INSTRUCTION_2), tr(STR_CALIBRE_INSTRUCTION_3),
+                         tr(STR_CALIBRE_INSTRUCTION_4)};
+  const int setupH = 16 + l12 + 8 + 4 * lh + 8 + lhSmall + 16;
+  renderer.drawRoundedRect(x, y, w, setupH, 2, 18, true);
+  int cy = y + 16;
+  renderer.drawText(UI_10_FONT_ID, x + 16, cy, tr(STR_CALIBRE_SETUP), true, EpdFontFamily::BOLD);
+  cy += l12 + 8;
+  for (const char* step : steps) {
+    const std::string shown = renderer.truncatedText(UI_10_FONT_ID, step, w - 32);
+    renderer.drawText(UI_10_FONT_ID, x + 16, cy, shown.c_str(), true);
+    cy += lh;
+  }
+  cy += 8;
+  renderer.drawText(SMALL_FONT_ID, x + 16, cy, renderer.truncatedText(SMALL_FONT_ID, ipLabel.c_str(), w - 32).c_str(),
+                    true);
+  y += setupH + 24;
+
+  // Status card.
+  const bool showUploadProgress = progress.total > 0 && progress.received <= progress.total;
+  const bool showReceived = !showUploadProgress && lastCompleteAt > 0 && (millis() - lastCompleteAt) < 6000;
+  int statusH = 16 + l12 + 8;
+  if (showUploadProgress) statusH += lhSmall + 8 + InkteaCardFlow::kBarH;
+  if (showReceived) statusH += lhSmall;
+  statusH += 16;
+  renderer.drawRoundedRect(x, y, w, statusH, 2, 18, true);
+  cy = y + 16;
+  renderer.drawText(UI_10_FONT_ID, x + 16, cy, tr(STR_CALIBRE_STATUS), true, EpdFontFamily::BOLD);
+  cy += l12 + 8;
+  if (showUploadProgress) {
+    std::string label = tr(STR_CALIBRE_RECEIVING);
+    if (!progress.filename.empty()) label += ": " + progress.filename;
+    label = renderer.truncatedText(SMALL_FONT_ID, label.c_str(), w - 32);
+    renderer.drawText(SMALL_FONT_ID, x + 16, cy, label.c_str(), true);
+    cy += lhSmall + 8;
+    InkteaCardFlow::drawBar(renderer, x + 16, cy, w - 32, static_cast<int>(progress.received * 100 / progress.total));
+  }
+  if (showReceived) {
+    std::string msg = std::string(tr(STR_CALIBRE_RECEIVED)) + lastCompleteName;
+    msg = renderer.truncatedText(SMALL_FONT_ID, msg.c_str(), w - 32);
+    renderer.drawText(SMALL_FONT_ID, x + 16, cy, msg.c_str(), true);
+  }
+  const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_EXIT)), "", "", "");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }

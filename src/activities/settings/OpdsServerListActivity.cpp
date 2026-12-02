@@ -17,6 +17,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 #include "util/OpdsDownloadFolder.h"
 
@@ -223,6 +224,7 @@ void OpdsServerListActivity::buildListScreen(UiApp::ScreenType& screen) {
     fui::ListItem item;
     item.label = servers[i].name.empty() ? servers[i].url.c_str() : servers[i].name.c_str();
     if (!servers[i].name.empty()) item.subtitle = servers[i].url.c_str();
+    if (UITheme::isInktea()) item.icon = fui::bitmapFromIcon(icon_ik_opds_servers_24);
     item.actionValue = static_cast<int16_t>(i);
     items.push_back(item);
   }
@@ -235,6 +237,7 @@ void OpdsServerListActivity::buildListScreen(UiApp::ScreenType& screen) {
     fui::ListItem folder;
     folder.label = tr(STR_OPDS_DEFAULT_FOLDER);
     folder.subtitle = SETTINGS.opdsDownloadFolder[0] ? SETTINGS.opdsDownloadFolder : tr(STR_OPDS_SD_ROOT);
+    if (UITheme::isInktea()) folder.icon = fui::bitmapFromIcon(icon_ik_files_24);
     folder.actionValue = static_cast<int16_t>(serverCount + 1);
     items.push_back(folder);
   }

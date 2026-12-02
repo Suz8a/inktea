@@ -2,6 +2,7 @@
 
 #include <FilePublication.h>
 
+#include "components/InkteaCardFlow.h"
 #include "components/TouchHeaderBackButton.h"
 
 #ifdef SIMULATOR
@@ -42,6 +43,14 @@ void NearbyStatsSyncActivity::render(RenderLock&&) {
     TouchHeaderBackButton::draw(renderer, header, tr(STR_NEARBY_STATS_SYNC), false);
   } else {
     GUI.drawHeader(renderer, header, tr(STR_NEARBY_STATS_SYNC));
+  }
+  if (UITheme::isInktea()) {
+    // Simulator only: the error card of the real screen, so its layout can be checked.
+    const Rect body{0, header.y + header.height, pageWidth, pageHeight - header.y - header.height};
+    InkteaCardFlow::statsCard(renderer, body, tr(STR_ERROR_MSG), tr(STR_NEARBY_STATS_SIMULATOR_UNAVAILABLE), nullptr,
+                              nullptr, tr(STR_SYNC), tr(STR_CANCEL));
+    renderer.displayBuffer(screenTransitionRefresh_.modeFor(static_cast<uint8_t>(state_)));
+    return;
   }
   renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, tr(STR_NEARBY_STATS_SIMULATOR_UNAVAILABLE), true,
                             EpdFontFamily::BOLD);
@@ -104,6 +113,9 @@ constexpr uint32_t SYNC_TIMEOUT_MS = 12000;
 constexpr uint8_t BROADCAST_MAC[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
 NearbyStatsSyncActivity* activeActivity = nullptr;
+
+// inktea: the buttons of the card the last render drew (Sync left, Cancel right).
+TouchActionButtons::Layout sInkteaButtons;
 
 TouchActionButtons::Layout touchActionLayout(const GfxRenderer& renderer) {
   const auto& metrics = UITheme::getInstance().getMetrics();
@@ -232,6 +244,21 @@ void NearbyStatsSyncActivity::loop() {
 
   const bool canStartSync = state_ == State::READY || state_ == State::SYNCED || state_ == State::ERROR;
   if (mappedInput.hasTouch() && canStartSync) {
+    if (UITheme::isInktea()) {
+      int tx = 0;
+      int ty = 0;
+      if (mappedInput.wasScreenTapped(tx, ty)) {
+        const int index = TouchActionButtons::indexAt(sInkteaButtons, tx, ty);
+        if (index == 0) {
+          startSync();
+          return;
+        }
+        if (index == 1) {
+          exitViaBack();
+          return;
+        }
+      }
+    }
     const auto actions = touchActionLayout(renderer);
     int touchedAction = -1;
     const auto touch = mappedInput.rowTouch(touchedAction, actions.buttons[0].y,
@@ -239,7 +266,7 @@ void NearbyStatsSyncActivity::loop() {
                                             actions.count, actions.buttons[0].x,
                                             actions.buttons[0].x + actions.buttons[0].width, actions.buttons[0].height);
     if (touch == MappedInputManager::RowTouch::Down) return;
-    if (touch == MappedInputManager::RowTouch::Tap) {
+    if (touch == MappedInputManager::RowTouch::Tap && !UITheme::isInktea()) {
       if (touchedAction == 0) {
         startSync();
       } else if (touchedAction == 1) {
@@ -656,6 +683,21 @@ void NearbyStatsSyncActivity::render(RenderLock&&) {
       break;
   }
 
+  if (UITheme::isInktea()) {
+    const bool ready = state_ == State::READY || state_ == State::SYNCED || state_ == State::ERROR;
+    const Rect body{0, header.y + header.height, pageWidth, pageHeight - header.y - header.height};
+    sInkteaButtons =
+        InkteaCardFlow::statsCard(renderer, body, primary.c_str(), detailPrimary.c_str(), detailSecondary.c_str(),
+                                  state_ == State::READY ? tr(STR_NEARBY_STATS_READY_HINT) : nullptr,
+                                  ready ? tr(STR_SYNC) : nullptr, ready ? tr(STR_CANCEL) : nullptr);
+    if (!ready || !mappedInput.hasTouch()) {
+      const auto labels =
+          mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), ready ? tr(STR_SYNC) : "", "", "");
+      GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    }
+    renderer.displayBuffer(screenTransitionRefresh_.modeFor(static_cast<uint8_t>(state_)));
+    return;
+  }
   if (state_ == State::READY || state_ == State::SYNCED || state_ == State::ERROR) {
     renderReady(primary, detailPrimary, detailSecondary);
     if (mappedInput.hasTouch()) {

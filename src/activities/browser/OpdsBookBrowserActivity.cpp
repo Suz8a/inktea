@@ -27,11 +27,13 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/InkteaCardFlow.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "components/icons/listIcons.h"
 #include "fontIds.h"
 #include "network/HttpDownloader.h"
@@ -376,8 +378,9 @@ void OpdsBookBrowserActivity::rootScreen(UiApp::ScreenType& screen, void* user) 
 // draw the themed header (padding, centering, and rule come from the theme).
 void OpdsBookBrowserActivity::screenHeader(UiApp::ScreenType& screen, const bool withSearch) {
   screen.takeBottom(static_cast<int16_t>(UITheme::getButtonHintsReserve(renderer)));
-  const bool useTouchBackHeader =
-      (state == BrowserState::BROWSING || state == BrowserState::DESCRIPTION) && mappedInput.hasTouchHardware();
+  const bool useTouchBackHeader = (state == BrowserState::BROWSING || state == BrowserState::DESCRIPTION ||
+                                   (UITheme::isInktea() && state != BrowserState::DOWNLOADING)) &&
+                                  mappedInput.hasTouchHardware();
   if (useTouchBackHeader) {
     const Rect headerRect = TouchHeaderBackButton::headerRect(renderer, mappedInput);
     const auto backLayout = TouchHeaderBackButton::layout(headerRect);
@@ -411,7 +414,7 @@ void OpdsBookBrowserActivity::screenHeader(UiApp::ScreenType& screen, const bool
   } else {
     fui::HeaderProps header;
     header.title = server.name.empty() ? tr(STR_OPDS_BROWSER) : server.name.c_str();
-    header.borderEdges = fui::EdgeBottom;
+    header.borderEdges = UITheme::isInktea() ? 0 : fui::EdgeBottom;
     if (withSearch && !searchTemplate.empty()) {
       header.trailingIcon = fui::bitmapFromIcon(icon_search_32);
       header.trailingAction = ACTION_SEARCH;
@@ -465,6 +468,9 @@ void OpdsBookBrowserActivity::provideRow(void* user, const uint16_t index, fui::
       item.value = label.data();
     }
   }
+  if (UITheme::isInktea()) {
+    item.icon = fui::bitmapFromIcon(entry.type == OpdsEntryType::NAVIGATION ? icon_ik_files_24 : icon_ik_book_24);
+  }
   item.actionValue = static_cast<int16_t>(index);
 }
 
@@ -508,6 +514,11 @@ void OpdsBookBrowserActivity::buildDescriptionScreen(UiApp::ScreenType& screen) 
   }
 }
 
+namespace {
+Rect sInkteaBar;
+int sInkteaBarPercent = 0;
+}  // namespace
+
 void OpdsBookBrowserActivity::buildDownloadScreen(UiApp::ScreenType& screen) {
   screenHeader(screen, false);
 
@@ -527,7 +538,11 @@ void OpdsBookBrowserActivity::buildDownloadScreen(UiApp::ScreenType& screen) {
   screen.target().text(screen.takeTop(lh, gap), statusMessage.c_str(), centered);
 
   const fui::Rect bar = screen.takeTop(barH, gap).inset(fui::Insets{0, 50, 0, 50});
-  if (downloadTotal > 0) {
+  if (downloadTotal > 0 && UITheme::isInktea()) {
+    // inktea: drawn by render() after the UI, as a rounded bar with a gray dither fill.
+    sInkteaBar = Rect{bar.x, bar.y, bar.width, bar.height};
+    sInkteaBarPercent = static_cast<int>(downloadProgress * 100 / downloadTotal);
+  } else if (downloadTotal > 0) {
     fui::ProgressBarProps progress;
     progress.value = static_cast<int32_t>(downloadProgress);
     progress.max = static_cast<int32_t>(downloadTotal);
@@ -553,9 +568,18 @@ void OpdsBookBrowserActivity::buildStatusScreen(UiApp::ScreenType& screen) {
     const int16_t lh = screen.target().lineHeight(centered.font);
     const int16_t gap = screen.theme().spaceMd;
     const bool showTapHint = mappedInput.hasTouch();
-    const int16_t blockH = static_cast<int16_t>(lh * (showTapHint ? 3 : 2) + gap * (showTapHint ? 2 : 1));
+    const int16_t iconH = UITheme::isInktea() ? 32 + gap : 0;
+    const int16_t blockH = static_cast<int16_t>(lh * (showTapHint ? 3 : 2) + gap * (showTapHint ? 2 : 1) + iconH);
     const fui::Rect body = screen.body();
     if (body.height > blockH) screen.spacer(static_cast<int16_t>((body.height - blockH) / 2));
+    if (UITheme::isInktea()) {
+      // inktea: the warning glyph over the message.
+      const fui::Rect iconRect = screen.takeTop(32, gap);
+      screen.target().bitmap(fui::Rect{static_cast<int16_t>(iconRect.x + (iconRect.width - 24) / 2),
+                                       static_cast<int16_t>(iconRect.y + 4), 24, 24},
+                             fui::bitmapFromIcon(icon_ik_problem_24), fui::BitmapMode::Center,
+                             fui::Paint::solid(fui::Color::Black));
+    }
     screen.target().text(screen.takeTop(lh, gap), tr(STR_ERROR_MSG), centered);
     screen.target().text(screen.takeTop(lh, gap), errorMessage.c_str(), centered);
     if (showTapHint) screen.target().text(screen.takeTop(lh), tr(STR_TAP_TO_RETRY), centered);
@@ -597,9 +621,31 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
   }
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
+  if (UITheme::isInktea() &&
+      (state == BrowserState::DOWNLOADING || state == BrowserState::LOADING || state == BrowserState::CHECK_WIFI)) {
+    // inktea: a framed card behind the centred status block (Loading is a compact pill).
+    const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+    const Rect headerBox = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+    const int headerBottom = headerBox.y + headerBox.height;
+    const int bodyBottom = safe.y + safe.height - UITheme::getButtonHintsReserve(renderer);
+    const int midY = (headerBottom + bodyBottom) / 2;
+    if (state == BrowserState::DOWNLOADING) {
+      const int cardH = 190;
+      renderer.drawRoundedRect(safe.x + 40, midY - cardH / 2, safe.width - 80, cardH, 2, 18, true);
+    } else {
+      const int textW = renderer.getTextWidth(UI_10_FONT_ID, statusMessage.c_str());
+      const int w = textW + 48;
+      const int h = 48;
+      renderer.drawRoundedRect(safe.x + (safe.width - w) / 2, midY - h / 2, w, h, 2, 18, true);
+    }
+  }
   uiReady = false;
   renderUiApp(app, uiTarget);
   uiReady = true;
+  if (UITheme::isInktea() && state == BrowserState::DOWNLOADING && sInkteaBar.width > 0) {
+    InkteaCardFlow::drawBar(renderer, sInkteaBar.x, sInkteaBar.y + (sInkteaBar.height - InkteaCardFlow::kBarH) / 2,
+                            sInkteaBar.width, sInkteaBarPercent);
+  }
   renderer.displayBuffer(screenTransitionRefresh.modeFor(static_cast<uint8_t>(state)));
 }
 
