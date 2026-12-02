@@ -4,7 +4,6 @@ First inktea release: CrossInk with Matcha Reader's Japanese reading and diction
 
 ### Added
 
-- **inktea theme** (Settings > Display > UI Theme): a new look built on Lyra, with outlined rounded cards and rows, icon rows, dot switches and no large black areas, made for e-ink. It redesigns Home (a framed book card with progress and "Xh Ym left"), Settings (row icons, and Reader settings with their own Japanese page), Library and Files, the Reading Stats tabs (Book, Habits, Totals, Library, Japanese) with date editing, the reader menu (underline tabs, a Japanese tab for Japanese books, One-Pass Text Smoothing), the Japanese lookup panel, Wi-Fi, transfer and Nearby screens, keyboards, empty-list screens, notices and the sleep wallpapers (inktea logo, framed cover, dashboard and reading stats, light only). The other themes are unchanged.
 - Read Japanese books in vertical columns (tategaki) with furigana, using Matcha Reader's vertical layout engine. **Settings > Reader > Vertical Japanese** opens right-to-left Japanese books vertically by default (Always and Never are also available); **Furigana** and **Furigana Size** control the readings. X4 Pro.
 - Tap a word once to look it up (**Settings > Controls > Tap Word to Look Up**). Japanese books use Matcha's Yomitan-converted dictionaries in `/dictionaries/jp/` (vocabulary, names, grammar, kanji) with conjugations undone; other languages, such as English and Spanish, use CrossInk's StarDict dictionaries. Taps between words and swipes still turn pages.
 - Japanese lookup panel: one tab per dictionary (swipe left or right to change tab), a close button, and a bookmark button beside the word that saves it (hold Confirm on button boards).
@@ -32,6 +31,7 @@ First inktea release: CrossInk with Matcha Reader's Japanese reading and diction
 
 ### Added
 
+- **inktea theme** (Settings > Display > UI Theme): a new look built on Lyra, with outlined rounded cards and rows, icon rows, dot switches and no large black areas, made for e-ink. It redesigns Home (a framed book card with progress and "Xh Ym left"), Settings (row icons, and Reader settings with their own Japanese page), Library and Files, the Reading Stats tabs (Book, Habits, Totals, Library, Japanese) with date editing, the reader menu (underline tabs, a Japanese tab for Japanese books, One-Pass Text Smoothing), the Japanese lookup panel, Wi-Fi, transfer and Nearby screens, keyboards, empty-list screens, notices and the sleep wallpapers (inktea logo, framed cover, dashboard and reading stats, light only). The other themes are unchanged.
 - Show the configured book or chapter time remaining beside book progress in the reader drawer and button menu.
 - Support ten new Indic scripts when you using a compatible font. (CrossPoint #3787).
 - Show a Delete button when viewing a clipping (#936).
