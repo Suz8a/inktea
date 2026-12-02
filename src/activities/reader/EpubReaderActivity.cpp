@@ -10087,7 +10087,9 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
   if (!page) return;
   verticalOriginX = marginLeft;
   verticalOriginY = marginTop;
-  renderer.setRubyScale(key.rubyScale);
+  // The scale the chapter on screen was laid out with: while a rebuild waits for font metrics this
+  // is still the old one, and drawing it at the new scale crowds the old columns.
+  renderer.setRubyScale(verticalKey.rubyScale);
   VerticalPageUtils::loadGlyphs(renderer, fontId, *page);
   uint32_t characters = 0;
   for (const VerticalGlyph& g : page->glyphs) {
