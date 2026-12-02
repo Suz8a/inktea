@@ -1139,7 +1139,8 @@ void EpubReaderDrawerActivity::buildDrawer(UiApp::ScreenType& screen) {
     }
   }
 #endif
-  screen.insetContent(fui::Insets{sheet.ruleWidth, ds.sideInset, 0, ds.sideInset});
+  screen.insetContent(
+      fui::Insets{sheet.ruleWidth, static_cast<int16_t>(ds.sideInset), 0, static_cast<int16_t>(ds.sideInset)});
 
   switch (state.pane) {
     case ReaderDrawerPane::Root:
@@ -1341,10 +1342,10 @@ void EpubReaderDrawerActivity::buildRows(UiApp::ScreenType& screen) {
       const fui::Rect rowBounds{screen.body().x, screen.body().y, screen.body().width, rowHeight};
       screen.settingRow(props, buttonDevice ? rowHeight : 0);
       const fui::BitmapRef& dot = *uiSwitchBitmap(rowToggleValue(row));
-      screen.target().bitmap(
-          fui::Rect{static_cast<int16_t>(rowBounds.right() - dot.width - 12),
-                    static_cast<int16_t>(rowBounds.y + (rowBounds.height - dot.height) / 2), dot.width, dot.height},
-          dot, fui::BitmapMode::Center);
+      screen.target().bitmap(fui::Rect{static_cast<int16_t>(rowBounds.right() - dot.width - 12),
+                                       static_cast<int16_t>(rowBounds.y + (rowBounds.height - dot.height) / 2),
+                                       static_cast<int16_t>(dot.width), static_cast<int16_t>(dot.height)},
+                             dot, fui::BitmapMode::Center);
     } else if (state.pane == ReaderDrawerPane::Root && rowIsToggle(row)) {
       fui::ToggleRowProps toggle;
       toggle.row = props;

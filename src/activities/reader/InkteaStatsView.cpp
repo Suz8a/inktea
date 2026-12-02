@@ -584,9 +584,9 @@ void libraryList(const Canvas& c, int y, const InsightsData& data, const State& 
           leftFor(book.stats, book.percent, std::max(book.stats.totalReadingSeconds, book.loggedSeconds), false, 0);
       if (left > 0) remaining = timeLeftText(left);
     }
-    const int remainingW = widthOf(c, SMALL_FONT_ID, remaining, true);
+    const int remainingW = widthOf(c, SMALL_FONT_ID, remaining);
     text(c, SMALL_FONT_ID, c.x + kPad, line, summary, inner - remainingW - 8);
-    rightText(c, SMALL_FONT_ID, c.x + c.w - kPad, line, remaining, true);
+    rightText(c, SMALL_FONT_ID, c.x + c.w - kPad, line, remaining);
     y += rowH + kGap;
   }
 }
