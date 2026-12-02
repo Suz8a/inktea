@@ -71,6 +71,8 @@ class InkteaTheme : public LyraTheme {
   LookupPanelStyle lookupPanelStyle() const override;
   DrawerStyle drawerStyle() const override;
   const freeink::Icon* settingIcon(StrId id) const override;
+  bool drawSleepWallpaper(const GfxRenderer& renderer, SleepWallpaperKind kind,
+                          const SleepWallpaperContext& ctx) const override;
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
                            const std::function<bool()>& storeCoverBuffer, const BookReadingStats* stats = nullptr,

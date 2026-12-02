@@ -39,6 +39,7 @@
 #include "SleepCoverAssets.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
+#include "components/themes/SleepWallpaperContext.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
 #include "fontIds.h"
@@ -784,6 +785,11 @@ void SleepActivity::renderCustomSleepScreen() const {
 void SleepActivity::renderDefaultSleepScreen() const {
   // Page Overlay can fall back here after keeping the reader's Night Mode.
   display.setInverted(false);
+  if (GUI.drawSleepWallpaper(renderer, SleepWallpaperKind::Default, SleepWallpaperContext{})) {
+    renderer.displayBuffer(HalDisplay::HALF_REFRESH, TURN_OFF_SCREEN_AFTER_SLEEP_REFRESH);
+    monochromeFrame = true;
+    return;
+  }
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
 
@@ -875,6 +881,14 @@ bool SleepActivity::drawSleepBitmap(Bitmap& bitmap, const BitmapPlacement& place
   renderer.clearScreen(mode == GfxRenderer::BW || renderer.grayPlanesAreAbsolute() ? 0xFF : 0x00);
   const bool success = renderer.drawBitmap(bitmap, placement.x, placement.y, placement.width, placement.height,
                                            placement.cropX, placement.cropY, filtered);
+  if (success) {
+    // Themes may frame the artwork (the drawn rectangle is the page minus the centring margins). Black in every
+    // plane keeps the frame solid in the grayscale passes too.
+    SleepWallpaperContext frame;
+    frame.cover = Rect{placement.x, placement.y, renderer.getScreenWidth() - 2 * placement.x,
+                       renderer.getScreenHeight() - 2 * placement.y};
+    GUI.drawSleepWallpaper(renderer, SleepWallpaperKind::Cover, frame);
+  }
   if (SETTINGS.sleepScreenCoverFilter == CrossPointSettings::INVERTED_BLACK_AND_WHITE) renderer.invertScreen();
   return success;
 }
@@ -987,6 +1001,17 @@ void SleepActivity::renderReadingStatsSleepScreen() const {
     progressPercent = RecentBookProgress::loadPercent(recentBookForPath(path));
   }
 
+  {
+    SleepWallpaperContext ctx;
+    ctx.title = &bookTitle;
+    ctx.stats = &bookStats;
+    ctx.progressPercent = progressPercent;
+    if (GUI.drawSleepWallpaper(renderer, SleepWallpaperKind::Stats, ctx)) {
+      renderer.displayBuffer(HalDisplay::HALF_REFRESH, TURN_OFF_SCREEN_AFTER_SLEEP_REFRESH);
+      monochromeFrame = true;
+      return;
+    }
+  }
   if (!halClock.isAvailable()) {
     const GlobalReadingStats deviceStats = GlobalReadingStats::load();
     const bool hasSyncedStats = GlobalReadingStats::hasSyncedStats();
@@ -1068,6 +1093,21 @@ void SleepActivity::renderDashboardSleepScreen() const {
   const GlobalReadingStats globalStats = GlobalReadingStats::load();
   const float progressPercent = RecentBookProgress::loadPercent(book);
   const std::string chapterTitle = loadChapterTitleForPath(path);
+  {
+    SleepWallpaperContext ctx;
+    ctx.book = &book;
+    ctx.stats = SETTINGS.shouldTrackReadingStats() && BookStatsTracking::isEnabled(bookStatsCachePathFor(path))
+                    ? &bookStats
+                    : nullptr;
+    ctx.global = &globalStats;
+    ctx.progressPercent = progressPercent;
+    ctx.chapterTitle = chapterTitle.c_str();
+    if (GUI.drawSleepWallpaper(renderer, SleepWallpaperKind::Dashboard, ctx)) {
+      renderer.displayBuffer(HalDisplay::HALF_REFRESH, TURN_OFF_SCREEN_AFTER_SLEEP_REFRESH);
+      monochromeFrame = true;
+      return;
+    }
+  }
   DashboardTheme theme;
   theme.drawSleepScreen(renderer, book, &bookStats, &globalStats, progressPercent, chapterTitle.c_str(),
                         sleepCoverFilterInvertsGeneratedScreen());
