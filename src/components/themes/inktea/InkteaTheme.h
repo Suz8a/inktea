@@ -25,6 +25,13 @@ constexpr ThemeMetrics values = [] {
   v.popupProgressDrawOutline = true;
   v.popupProgressFillInverted = true;
   v.popupProgressOutlineInverted = true;
+  // Home v6 A: the card starts at y = 48, the stats line sits under it and the menu rows follow at y = 352.
+  v.homeTopPadding = 44;
+  v.homeCoverHeight = 224;
+  v.homeCoverTileHeight = 290;
+  v.homeMenuTopOffset = 14;
+  v.menuRowHeight = 68;
+  v.menuSpacing = 8;
   return v;
 }();
 }  // namespace InkteaMetrics
@@ -36,9 +43,18 @@ class InkteaTheme : public LyraTheme {
   void adjustUiTokens(freeink::ui::ThemeTokens& tokens) const override;
   Rect drawPopup(const GfxRenderer& renderer, const char* message, bool preserveBackdrop = false) const override;
   bool usesIconSwitches() const override { return true; }
+  bool drawsHeaderRule(bool hasTitle) const override { return hasTitle; }
   bool drawEmptyState(const GfxRenderer& renderer, Rect area, const freeink::Icon* icon, const char* message,
                       const char* hint) const override;
   LookupPanelStyle lookupPanelStyle() const override;
   DrawerStyle drawerStyle() const override;
   const freeink::Icon* settingIcon(StrId id) const override;
+  void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
+                           int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
+                           const std::function<bool()>& storeCoverBuffer, const BookReadingStats* stats = nullptr,
+                           float progressPercent = -1.0f, const GlobalReadingStats* globalStats = nullptr,
+                           const char* currentChapterTitle = nullptr) const override;
+  void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
+                      const std::function<const char*(int index)>& buttonLabel,
+                      const std::function<UIIcon(int index)>& rowIcon) const override;
 };

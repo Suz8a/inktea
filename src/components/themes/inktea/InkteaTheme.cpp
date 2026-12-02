@@ -2,14 +2,27 @@
 
 #include <FreeInkUI.h>
 #include <GfxRenderer.h>
+#include <HalGPIO.h>
+#include <HalStorage.h>
+#include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
+#include "CrossPointSettings.h"
+#include "RecentBooksStore.h"
+#include "activities/reader/BookReadingStats.h"
+#include "activities/reader/DailyReadingStats.h"
+#include "activities/reader/GlobalReadingStats.h"
+#include "activities/reader/ReadingStatsUtils.h"
+#include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/inkteaIcons.h"
@@ -90,6 +103,139 @@ const SettingIconEntry kSettingIcons[] = {
     {StrId::STR_RELEASE_NOTES, &icon_ik_release_notes_24},
     {StrId::STR_ABOUT, &icon_ik_about_24},
 };
+
+// Home v6 A geometry (board HomeV6a / HomeV6keys), in screen pixels.
+constexpr int kHomeSide = 16;
+constexpr int kCardHeight = 252;
+constexpr int kCardRadius = 16;
+constexpr int kCoverW = 148;
+constexpr int kCoverH = 224;
+constexpr int kCoverInset = 14;  // card frame to cover box, all sides
+constexpr int kTextInset = 178;  // card left edge to the text column
+constexpr int kTextRight = 16;
+constexpr int kTextTop = 18;
+constexpr int kTextBottom = 18;
+constexpr int kStatsLineY = 265;  // card top to the "Today / streak" line
+constexpr int kRowRadius = 12;
+constexpr int kRowMinHeight = 44;
+constexpr int kHomeIconSize = 32;
+
+int gCoverWidth = 0;  // width of the last cover drawn (the artwork is cached between renders)
+
+void drawChevron(const GfxRenderer& renderer, const int x, const int y) {
+  // 12 x 20 chevron, 2 px stroke.
+  for (int t = 0; t < 2; ++t) {
+    renderer.drawLine(x + t, y + 2, x + 8 + t, y + 10, true);
+    renderer.drawLine(x + 8 + t, y + 10, x + t, y + 18, true);
+  }
+}
+
+const freeink::Icon* homeIcon(const UIIcon icon, bool& small) {
+  small = false;
+  switch (icon) {
+    case UIIcon::Folder:
+      return &icon_ik_files_32;
+    case UIIcon::Library:
+      return &icon_ik_library_32;
+    case UIIcon::Chart:
+      return &icon_ik_reading_stats_32;
+    case UIIcon::Transfer:
+      return &icon_ik_file_transfer_32;
+    case UIIcon::Settings:
+      return &icon_ik_settings_32;
+    default:
+      break;
+  }
+  small = true;  // only a 24 px glyph exists: centred in the 32 px slot
+  switch (icon) {
+    case UIIcon::Plugins:
+      return &icon_ik_plugins_24;
+    case UIIcon::BookmarkIcon:
+      return &icon_ik_saved_24;
+    case UIIcon::Recent:
+      return &icon_ik_recently_opened_view_24;
+    case UIIcon::Book:
+    case UIIcon::BookCheck:
+      return &icon_ik_book_24;
+    case UIIcon::Opds:
+      return &icon_ik_opds_servers_24;
+    case UIIcon::Wifi:
+      return &icon_ik_wi_fi_24;
+    case UIIcon::File:
+    case UIIcon::Text:
+      return &icon_ik_file_24;
+    default:
+      return nullptr;
+  }
+}
+
+// "3h 10m left", "45m left", "< 1 min left". Inktea only; the legacy themes keep their own wording.
+void formatTimeLeft(const uint32_t seconds, char* buf, const size_t len) {
+  const uint32_t minutes = (seconds + 30) / 60;
+  if (minutes == 0) {
+    snprintf(buf, len, "%s", tr(STR_INKTEA_LESS_THAN_MINUTE_LEFT));
+    return;
+  }
+  char amount[24];
+  if (minutes < 60) {
+    snprintf(amount, sizeof(amount), "%lum", static_cast<unsigned long>(minutes));
+  } else if (minutes % 60 == 0) {
+    snprintf(amount, sizeof(amount), "%luh", static_cast<unsigned long>(minutes / 60));
+  } else {
+    snprintf(amount, sizeof(amount), "%luh %lum", static_cast<unsigned long>(minutes / 60),
+             static_cast<unsigned long>(minutes % 60));
+  }
+  snprintf(buf, len, tr(STR_INKTEA_TIME_LEFT), amount);
+}
+
+bool timeLeftSeconds(const BookReadingStats& stats, const float progressPercent, uint32_t& seconds) {
+  if (stats.estimatedTimeLeftSeconds > 0) {
+    seconds = stats.estimatedTimeLeftSeconds;
+    return true;
+  }
+  if (progressPercent <= 0.0f || progressPercent >= 100.0f || stats.totalReadingSeconds < 120) return false;
+  const float progress = progressPercent / 100.0f;
+  seconds = static_cast<uint32_t>(static_cast<float>(stats.totalReadingSeconds) * (1.0f - progress) / progress + 0.5f);
+  return seconds > 0;
+}
+
+// "Today <b>20 min</b>" on the left, "<b>14</b> day streak" on the right, when the clock is set.
+void drawTodayLine(const GfxRenderer& renderer, const Rect& card, const int y, const GlobalReadingStats* globalStats) {
+  ReadingStatsDateTime now;
+  if (!getCurrentLocalReadingStatsDateTime(now) || !now.isValid()) return;
+  const int left = card.x + 8;
+  const int right = card.x + card.width - 8;
+  const int fontId = UI_10_FONT_ID;
+
+  uint32_t todaySeconds = 0;
+  DailyReadingStats::secondsFor(readingStatsDayIndex(now.date), todaySeconds);
+  char value[32];
+  if (todaySeconds == 0) {
+    snprintf(value, sizeof(value), "0 min");
+  } else {
+    BookReadingStats::formatDuration(todaySeconds, value, sizeof(value));
+  }
+  const char* today = tr(STR_STATS_TODAY_LBL);
+  renderer.drawText(fontId, left, y, today, true);
+  renderer.drawText(fontId, left + renderer.getTextWidth(fontId, today) + 6, y, value, true, EpdFontFamily::BOLD);
+
+  if (globalStats == nullptr) return;
+  const unsigned streak = globalStats->currentReadingStreak(&now.date);
+  if (streak == 0) {
+    const char* none = tr(STR_STATS_NO_STREAK);
+    renderer.drawText(fontId, right - renderer.getTextWidth(fontId, none), y, none, true);
+    return;
+  }
+  char number[12];
+  snprintf(number, sizeof(number), "%u", streak);
+  const char* format = tr(STR_STATS_DAY_STREAK_FORMAT);  // "%u day streak"
+  const char* rest = strstr(format, "%u");
+  rest = rest != nullptr ? rest + 2 : " day streak";
+  const int restW = renderer.getTextWidth(fontId, rest);
+  const int numberW = renderer.getTextWidth(fontId, number, EpdFontFamily::BOLD);
+  renderer.drawText(fontId, right - restW - numberW, y, number, true, EpdFontFamily::BOLD);
+  renderer.drawText(fontId, right - restW, y, rest, true);
+}
 }  // namespace
 
 void InkteaTheme::adjustUiTokens(freeink::ui::ThemeTokens& tokens) const {
@@ -236,4 +382,184 @@ const freeink::Icon* InkteaTheme::settingIcon(const StrId id) const {
     if (entry.id == id) return entry.icon;
   }
   return nullptr;
+}
+
+void InkteaTheme::drawRecentBookCover(GfxRenderer& renderer, const Rect rect,
+                                      const std::vector<RecentBook>& recentBooks, const int selectorIndex,
+                                      bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
+                                      const std::function<bool()>& storeCoverBuffer, const BookReadingStats* stats,
+                                      const float progressPercent, const GlobalReadingStats* globalStats,
+                                      const char* currentChapterTitle) const {
+  (void)bufferRestored;
+  (void)currentChapterTitle;
+  const Rect card{rect.x + kHomeSide, rect.y, rect.width - 2 * kHomeSide, kCardHeight};
+  const bool hasBook = !recentBooks.empty();
+  const bool selected = selectorIndex == 0;
+  const int frame = selected ? 3 : 1;
+
+  if (!hasBook) {
+    renderer.drawRoundedRect(card.x, card.y, card.width, card.height, frame, kCardRadius, true);
+    const int messageH = renderer.getLineHeight(UI_12_FONT_ID);
+    const int hintH = renderer.getLineHeight(UI_10_FONT_ID);
+    const int top = card.y + (card.height - (messageH + 8 + hintH)) / 2;
+    const auto message =
+        renderer.truncatedText(UI_12_FONT_ID, tr(STR_NO_OPEN_BOOK), card.width - 48, EpdFontFamily::BOLD);
+    renderer.drawText(
+        UI_12_FONT_ID,
+        card.x + (card.width - renderer.getTextWidth(UI_12_FONT_ID, message.c_str(), EpdFontFamily::BOLD)) / 2, top,
+        message.c_str(), true, EpdFontFamily::BOLD);
+    const auto hint = renderer.truncatedText(UI_10_FONT_ID, tr(STR_START_READING), card.width - 48);
+    renderer.drawText(UI_10_FONT_ID, card.x + (card.width - renderer.getTextWidth(UI_10_FONT_ID, hint.c_str())) / 2,
+                      top + messageH + 8, hint.c_str(), true);
+  } else {
+    TouchRegistry::getInstance().add(card, 0, TouchRegistry::Cover);
+    const RecentBook& book = recentBooks[0];
+    const int boxX = card.x + kCoverInset;
+    const int boxY = card.y + kCoverInset;
+    if (gCoverWidth <= 0) gCoverWidth = kCoverW;
+    // The artwork is drawn once and kept in the cover buffer; everything else is redrawn each time.
+    if (!coverRendered) {
+      bool hasCover = false;
+      if (!book.coverBmpPath.empty()) {
+        const std::string coverBmpPath = UITheme::getCoverThumbPath(book.coverBmpPath, kCoverH);
+        HalFile file;
+        if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
+          Bitmap bitmap(file);
+          if (bitmap.parseHeaders() == BmpReaderError::Ok) {
+            gCoverWidth = std::min(bitmap.getWidth(), kCoverW);
+            renderer.drawBitmap(bitmap, boxX, boxY, gCoverWidth, kCoverH);
+            hasCover = true;
+          }
+          file.close();
+        }
+      }
+      if (!hasCover) {
+        gCoverWidth = kCoverW;
+        drawLucideIcon(renderer, icon_ik_book_56, boxX + (kCoverW - icon_ik_book_56.w) / 2,
+                       boxY + (kCoverH - icon_ik_book_56.h) / 2);
+      }
+      coverBufferStored = storeCoverBuffer();
+      coverRendered = coverBufferStored;
+    }
+    // Card frame, rounded cover frame (corners of the artwork are masked to match).
+    renderer.drawRoundedRect(card.x, card.y, card.width, card.height, frame, kCardRadius, true);
+    renderer.maskRoundedRectOutsideCorners(boxX, boxY, gCoverWidth, kCoverH, 8);
+    renderer.drawRoundedRect(boxX, boxY, gCoverWidth, kCoverH, 1, 8, true);
+
+    const int textX = card.x + kTextInset;
+    const int textW = card.width - kTextInset - kTextRight;
+    const int titleFont = renderer.filenameFontId(UI_12_FONT_ID);
+    const int authorFont = renderer.filenameFontId(SMALL_FONT_ID);
+    const int smallH = renderer.getLineHeight(renderer.filenameFontId(SMALL_FONT_ID));
+    const bool hasStats = stats != nullptr && stats->sessionCount > 0;
+    const bool hasProgress = progressPercent >= 0.0f;
+
+    const auto titleLines =
+        renderer.wrappedText(titleFont, book.title.c_str(), textW, hasStats ? 2 : 3, EpdFontFamily::BOLD);
+    int y = card.y + kTextTop;
+    const int titleH = renderer.getLineHeight(titleFont);
+    for (const auto& line : titleLines) {
+      renderer.drawText(titleFont, textX, y, line.c_str(), true, EpdFontFamily::BOLD);
+      y += titleH;
+    }
+    if (!book.author.empty()) {
+      y += 8;
+      const auto author = renderer.truncatedText(authorFont, book.author.c_str(), textW);
+      renderer.drawText(authorFont, textX, y, author.c_str(), true);
+      y += smallH;
+    }
+    if (hasStats) {
+      // What the other themes show on the card: total time and average session.
+      y += 8;
+      char buf[48];
+      char line[64];
+      BookReadingStats::formatDuration(stats->totalReadingSeconds, buf, sizeof(buf));
+      snprintf(line, sizeof(line), "%s%s", tr(STR_STATS_TOTAL_TIME), buf);
+      renderer.drawText(SMALL_FONT_ID, textX, y, line, true);
+      y += smallH;
+      BookReadingStats::formatDuration(stats->totalReadingSeconds / stats->sessionCount, buf, sizeof(buf));
+      snprintf(line, sizeof(line), "%s: %s", tr(STR_STATS_AVG_SESSION_LBL), buf);
+      renderer.drawText(SMALL_FONT_ID, textX, y, line, true);
+    }
+    if (hasProgress) {
+      constexpr int barH = 16;
+      const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+      const int barY = card.y + card.height - kTextBottom - barH;
+      const int labelY = barY - 8 - lineH;
+      char percent[16];
+      snprintf(percent, sizeof(percent), "%.0f%%", progressPercent);
+      renderer.drawText(UI_10_FONT_ID, textX, labelY, percent, true, EpdFontFamily::BOLD);
+
+      char right[48] = "";
+      uint32_t left = 0;
+      if (progressPercent >= 99.0f || (stats != nullptr && stats->isCompleted)) {
+        snprintf(right, sizeof(right), "%s", tr(STR_INSIGHTS_FINISHED));
+      } else if (stats != nullptr && timeLeftSeconds(*stats, progressPercent, left)) {
+        formatTimeLeft(left, right, sizeof(right));
+      }
+      if (right[0] != '\0') {
+        const int percentW = renderer.getTextWidth(UI_10_FONT_ID, percent, EpdFontFamily::BOLD);
+        const auto shown = renderer.truncatedText(UI_10_FONT_ID, right, std::max(0, textW - percentW - 12));
+        renderer.drawText(UI_10_FONT_ID, textX + textW - renderer.getTextWidth(UI_10_FONT_ID, shown.c_str()), labelY,
+                          shown.c_str(), true);
+      }
+      // Progress bar: 1 px frame, radius 8, 2 px inside it a dithered fill.
+      renderer.drawRoundedRect(textX, barY, textW, barH, 1, barH / 2, true);
+      const int inner = textW - 4;
+      const int filled = std::clamp(static_cast<int>(progressPercent / 100.0f * inner), 0, inner);
+      if (filled >= 4) renderer.fillRoundedRect(textX + 2, barY + 2, filled, barH - 4, 6, Color::LightGray);
+    }
+  }
+
+  if (SETTINGS.shouldTrackReadingStats()) {
+    drawTodayLine(renderer, card, card.y + kStatsLineY, globalStats);
+  }
+}
+
+void InkteaTheme::drawButtonMenu(GfxRenderer& renderer, const Rect rect, const int buttonCount, const int selectedIndex,
+                                 const std::function<const char*(int index)>& buttonLabel,
+                                 const std::function<UIIcon(int index)>& rowIcon) const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int gap = metrics.menuSpacing;
+  const int maxRow = gpio.hasTouch() ? 68 : 64;  // button hints leave a little less room (board HomeV6keys)
+  if (buttonCount <= 0) return;
+
+  // Rows shrink to fit the space under the card; below the minimum the list pages instead.
+  int rowH = std::clamp((rect.height - (buttonCount - 1) * gap) / buttonCount, kRowMinHeight, maxRow);
+  const int pageItems = std::clamp((rect.height + gap) / (rowH + gap), 1, buttonCount);
+  const int totalPages = (buttonCount + pageItems - 1) / pageItems;
+  const int pageStart = (std::max(0, selectedIndex) / pageItems) * pageItems;
+  int tileW = rect.width - 2 * kHomeSide;
+  if (totalPages > 1) {
+    const int areaH = pageItems * (rowH + gap) - gap;
+    const int barH = std::max(8, areaH * pageItems / buttonCount);
+    const int barY = rect.y + (areaH - barH) * (pageStart / pageItems) / (totalPages - 1);
+    const int barX = rect.x + rect.width - 8;
+    renderer.fillRect(barX, barY, 4, barH, true);
+    tileW -= 12;
+  }
+
+  for (int i = pageStart; i < buttonCount && i < pageStart + pageItems; ++i) {
+    const Rect tile{rect.x + kHomeSide, rect.y + (i - pageStart) * (rowH + gap), tileW, rowH};
+    TouchRegistry::getInstance().add(buttonMenuTouchTarget(tile, rect, i == buttonCount - 1, gap), i,
+                                     TouchRegistry::Item);
+    renderer.drawRoundedRect(tile.x, tile.y, tile.width, tile.height, selectedIndex == i ? 3 : 1, kRowRadius, true);
+
+    int textX = tile.x + 16;
+    if (rowIcon != nullptr) {
+      bool small = false;
+      const freeink::Icon* icon = homeIcon(rowIcon(i), small);
+      if (icon != nullptr) {
+        drawLucideIcon(renderer, *icon, textX + (small ? (kHomeIconSize - icon->w) / 2 : 0),
+                       tile.y + (rowH - icon->h) / 2);
+        textX += kHomeIconSize + 16;
+      }
+    }
+    const char* label = buttonLabel != nullptr ? buttonLabel(i) : "";
+    const int maxLabelW = std::max(0, tile.x + tile.width - 16 - 12 - 16 - textX);
+    const auto shown = renderer.truncatedText(UI_12_FONT_ID, label != nullptr ? label : "", maxLabelW);
+    renderer.drawText(UI_12_FONT_ID, textX, tile.y + (rowH - renderer.getLineHeight(UI_12_FONT_ID)) / 2, shown.c_str(),
+                      true);
+    drawChevron(renderer, tile.x + tile.width - 16 - 12, tile.y + (rowH - 20) / 2);
+  }
 }

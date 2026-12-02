@@ -404,6 +404,8 @@ class BaseTheme {
   virtual bool hasTabbedStats() const { return false; }
   // True: the Library header uses the redesigned sort row and direction button.
   virtual bool libraryChrome() const { return false; }
+  // False: the header band draws no bottom rule (a header without a title, as on the inktea Home).
+  virtual bool drawsHeaderRule(bool /*hasTitle*/) const { return true; }
   virtual bool showsFileIcons() const { return false; }
   virtual bool usesCompactFileBrowserRows() const { return false; }
   virtual int compactFileBrowserRowHeight(const GfxRenderer&) const { return BaseMetrics::values.listRowHeight; }

@@ -416,7 +416,7 @@ namespace {
 // On C3 this frame is ~4.5 KiB; nesting the status formatter under it can
 // overflow the 8 KiB network render task. A scope alone does not split frames.
 [[gnu::noinline]] void drawHeaderBand(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
-                                      const bool filenameTitle) {
+                                      const bool filenameTitle, const bool bottomRule) {
   namespace fui = freeink::ui;
   const auto spec = uiScaleSpec();
   fui::GfxRendererFrame<1> ui(renderer, spec.smallFontId, spec.bodyFontId, spec.titleFontId);
@@ -430,7 +430,7 @@ namespace {
   if (filenameTitle) ui.target.setFont(fui::GfxRendererTarget::FONT_TITLE, renderer.filenameFontId(spec.titleFontId));
   props.title = title;
   props.rightLabel = subtitle;
-  props.borderEdges = fui::EdgeBottom;
+  props.borderEdges = bottomRule ? fui::EdgeBottom : fui::EdgesNone;
   props.titleText = tokens.titleText;
   props.titleText.align = tokens.headerTitleAlign;
   props.subtitleText = tokens.smallText;
@@ -455,7 +455,7 @@ namespace {
 
 void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                            const bool readerContext, const bool showStatus, const bool filenameTitle) const {
-  drawHeaderBand(renderer, rect, title, subtitle, filenameTitle);
+  drawHeaderBand(renderer, rect, title, subtitle, filenameTitle, drawsHeaderRule(title != nullptr));
   if (showStatus) drawDisplayStatusBar(renderer, rect.y);
 }
 
