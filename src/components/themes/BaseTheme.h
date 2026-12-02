@@ -400,6 +400,8 @@ class BaseTheme {
   }
   // True: Settings > Reader shows the Japanese options in their own sub-screen.
   virtual bool groupsJapaneseReaderSettings() const { return false; }
+  // True: a sub-screen (a Settings submenu) shows its own name in the header and no category tab bar.
+  virtual bool subScreensUseOwnHeader() const { return false; }
   // True: Reading Stats is a tabbed screen (Book, Habits, Totals, Library, Japanese).
   virtual bool hasTabbedStats() const { return false; }
   // True: the Library header uses the redesigned sort row and direction button.

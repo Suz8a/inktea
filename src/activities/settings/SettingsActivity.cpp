@@ -569,6 +569,15 @@ StrId SettingsActivity::activeSubmenuTitleId() const {
   }
 }
 
+bool SettingsActivity::showsOwnHeader() const {
+  return !isFileBrowserView() && activeSubmenu != SettingAction::None && GUI.subScreensUseOwnHeader() &&
+         activeSubmenuTitleId() != StrId::STR_NONE_OPT;
+}
+
+const char* SettingsActivity::headerTitle() const {
+  return showsOwnHeader() ? I18N.get(activeSubmenuTitleId()) : settingsHeaderTitle(isFileBrowserView());
+}
+
 void SettingsActivity::openSubmenu(SettingAction action) {
   parentSubmenu = activeSubmenu;
   activeSubmenu = action;
@@ -1238,7 +1247,7 @@ void SettingsActivity::loop() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
 
   const auto& metrics = UITheme::getInstance().getMetrics();
-  if (TouchHeaderBackButton::wasTapped(mappedInput, renderer, settingsHeaderTitle(isFileBrowserView()))) {
+  if (TouchHeaderBackButton::wasTapped(mappedInput, renderer, headerTitle())) {
     if (!isFileBrowserView() && activeSubmenu != SettingAction::None) {
       closeSubmenu();
       requestUpdate();
@@ -1348,7 +1357,8 @@ void SettingsActivity::loop() {
                                      : (selectedSettingIndex <= 1 ? settingsCount : selectedSettingIndex - 1))
                           : (forward ? ButtonNavigator::nextIndex(selectedSettingIndex, settingsCount + 1)
                                      : ButtonNavigator::previousIndex(selectedSettingIndex, settingsCount + 1));
-    moveSelection(index, forward);
+    // A sub-screen without tabs has no index 0: the selection wraps over the rows only.
+    moveSelection(index == 0 && showsOwnHeader() ? (forward ? 1 : settingsCount) : index, forward);
   };
   const bool classicNavigation = SETTINGS.menuNavigation == CrossPointSettings::MENU_NAV_CLASSIC;
   const auto previousButtons =
@@ -1358,7 +1368,7 @@ void SettingsActivity::loop() {
   buttonNavigator.onRelease(nextButtons, [&] { navigateRows(true); });
   buttonNavigator.onRelease(previousButtons, [&] { navigateRows(false); });
 
-  if (!isFileBrowserView()) {
+  if (!isFileBrowserView() && !showsOwnHeader()) {
     const auto changeCategory = [this, &hasChangedCategory](const bool forward) {
       hasChangedCategory = true;
       showSettingSelection = true;
@@ -1963,6 +1973,11 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
     screen.insetContent(fui::Insets{0, 0, static_cast<int16_t>(footerReserve), 0});
   }
 
+  const bool ownHeader = showsOwnHeader();
+  if (ownHeader) {
+    screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+  }
+
   // Category tabs. The selected pill dims to a dither when the selection is
   // down in the list (the legacy focused/unfocused tab distinction).
   fui::TabItem tabs[categoryCount];
@@ -2030,8 +2045,11 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
     tabStyles.active = tabStyles.selected;
     tabProps.tabStyles = tabStyles;
   }
+  if (ownHeader) {
+    // Sub-screen: the header already names it; no tab band.
+  } else
 #if CROSSINK_APP_CAP_TOUCH
-  if (landscapeTouch) {
+      if (landscapeTouch) {
     // Landscape has width to spare but little vertical room. Keep categories
     // in a left rail so the settings list can use the full remaining height.
     const fui::Rect body = screen.body();
@@ -2065,7 +2083,7 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
   }
 
   const StrId submenuTitle = activeSubmenuTitleId();
-  if (submenuTitle != StrId::STR_NONE_OPT) {
+  if (submenuTitle != StrId::STR_NONE_OPT && !ownHeader) {
     fui::TextStyle titleStyle = screen.theme().smallText;
     titleStyle.bold = true;
     titleStyle.maxLines = 1;
@@ -2161,7 +2179,7 @@ void SettingsActivity::render(RenderLock&&) {
 
   const auto pageWidth = renderer.getScreenWidth();
   const auto& metrics = UITheme::getInstance().getMetrics();
-  const char* title = settingsHeaderTitle(isFileBrowserView());
+  const char* title = headerTitle();
 
   if (mappedInput.hasTouchHardware()) {
     TouchHeaderBackButton::drawCompact(renderer, title);

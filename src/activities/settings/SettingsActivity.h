@@ -344,6 +344,9 @@ class SettingsActivity final : public Activity {
   void enterCategory(int categoryIndex);
   void setCurrentSettingsForCategory();
   StrId activeSubmenuTitleId() const;
+  // The theme shows a submenu as its own screen: the submenu name in the header, no category tabs.
+  bool showsOwnHeader() const;
+  const char* headerTitle() const;
   void openSubmenu(SettingAction action);
   void closeSubmenu();
   bool currentSettingUsesOptionMenu(const SettingInfo& setting) const;
