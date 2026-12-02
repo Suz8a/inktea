@@ -9,6 +9,8 @@
 #include "MappedInputManager.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
+#include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 #include "util/DictionaryActivityUtils.h"
 
@@ -116,6 +118,11 @@ void JapaneseDictionariesActivity::render(RenderLock&&) {
   if (items.empty()) {
     renderer.drawText(font, side, y + 8, tr(STR_JP_DICT_NOT_INSTALLED), true);
   }
+  if (UITheme::isInktea()) {
+    renderInktea(items);
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    return;
+  }
   const int box = renderer.getLineHeight(font) - 6;
   for (size_t i = 0; i < items.size(); ++i) {
     const auto& item = items[i];
@@ -154,4 +161,50 @@ void JapaneseDictionariesActivity::render(RenderLock&&) {
     renderer.drawLine(side, rowY + rowHeight_ - 1, width - side, rowY + rowHeight_ - 1, true);
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
+// inktea look: 56 px rows with a 1 px frame (3 px when selected by the buttons), radius 12, an 8 px gap, the
+// dot switch for shown/hidden, and two 44 x 44 move buttons.
+void JapaneseDictionariesActivity::renderInktea(const std::vector<JapaneseDictionaryConfig::Item>& items) {
+  constexpr int kRow = 56;
+  constexpr int kGap = 8;
+  constexpr int kButton = 44;
+  const int font = renderer.filenameFontId(UI_12_FONT_ID);
+  const int side = 16;
+  const int width = renderer.getScreenWidth();
+  rowHeight_ = kRow + kGap;
+  arrowWidth_ = kButton;
+  arrowsLeft_ = width - side - 8 - 2 * kButton;
+  for (size_t i = 0; i < items.size(); ++i) {
+    const auto& item = items[i];
+    const int rowY = listTop_ + static_cast<int>(i) * rowHeight_;
+    const bool selected = static_cast<int>(i) == selected_ && !mappedInput.hasTouch();
+    renderer.drawRoundedRect(side, rowY, width - 2 * side, kRow, selected ? 3 : 1, 12, true);
+    drawLucideIcon(renderer, item.enabled ? icon_ik_switch_on : icon_ik_switch_off, side + 12,
+                   rowY + (kRow - icon_ik_switch_on.h) / 2);
+    const int textX = side + 12 + icon_ik_switch_on.w + 12;
+    char label[96];
+    snprintf(label, sizeof(label), "%d. %s", static_cast<int>(i) + 1, item.name.c_str());
+    const std::string shown = renderer.truncatedText(font, label, arrowsLeft_ - textX - 8);
+    const int textY = rowY + (kRow - renderer.getLineHeight(font)) / 2;
+    renderer.drawText(font, textX, textY, shown.c_str(), true);
+    if (!item.enabled) {
+      renderer.drawLine(textX, rowY + kRow / 2, textX + renderer.getTextWidth(font, shown.c_str()), rowY + kRow / 2,
+                        true);
+    }
+    const int cy = rowY + kRow / 2;
+    const int s = 8;
+    if (i > 0) {
+      const int cx = arrowsLeft_ + kButton / 2;
+      const int xs[] = {cx - s, cx + s, cx};
+      const int ys[] = {cy + s / 2, cy + s / 2, cy - s};
+      renderer.fillPolygon(xs, ys, 3, true);
+    }
+    if (i + 1 < items.size()) {
+      const int cx = arrowsLeft_ + kButton + kButton / 2;
+      const int xs[] = {cx - s, cx + s, cx};
+      const int ys[] = {cy - s / 2, cy - s / 2, cy + s};
+      renderer.fillPolygon(xs, ys, 3, true);
+    }
+  }
 }

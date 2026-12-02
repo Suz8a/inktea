@@ -43,6 +43,7 @@ class InkteaTheme : public LyraTheme {
   void adjustUiTokens(freeink::ui::ThemeTokens& tokens) const override;
   Rect drawPopup(const GfxRenderer& renderer, const char* message, bool preserveBackdrop = false) const override;
   bool usesIconSwitches() const override { return true; }
+  bool groupsJapaneseReaderSettings() const override { return true; }
   bool drawsHeaderRule(bool hasTitle) const override { return hasTitle; }
   bool drawEmptyState(const GfxRenderer& renderer, Rect area, const freeink::Icon* icon, const char* message,
                       const char* hint) const override;

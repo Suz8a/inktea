@@ -30,4 +30,5 @@ class JapaneseDictionariesActivity final : public Activity {
   void toggle(int index);
   void move(int index, int delta);
   void close();
+  void renderInktea(const std::vector<JapaneseDictionaryConfig::Item>& items);
 };

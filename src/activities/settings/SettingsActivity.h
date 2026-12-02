@@ -66,6 +66,7 @@ enum class SettingAction {
   DownloadFonts,
   TtfRendering,
   ClockSync,
+  ReaderJapanese,
 };
 
 struct SettingInfo {
@@ -262,6 +263,7 @@ class SettingsActivity final : public Activity {
   std::vector<SettingInfo> readerSettings;
   std::vector<SettingInfo> readerFontSettings;
   std::vector<SettingInfo> readerPageLayoutSettings;
+  std::vector<SettingInfo> readerJapaneseSettings;
   std::vector<SettingInfo> readerScreenMarginSettings;
   std::vector<SettingInfo> controlsSettings;
   std::vector<SettingInfo> controlsPowerSettings;

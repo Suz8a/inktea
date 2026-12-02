@@ -323,6 +323,7 @@ void SettingsActivity::rebuildSettingsLists() {
   readerSettings.clear();
   readerFontSettings.clear();
   readerPageLayoutSettings.clear();
+  readerJapaneseSettings.clear();
   controlsSettings.clear();
   controlsPowerSettings.clear();
   controlsHomeButtonSettings.clear();
@@ -364,7 +365,8 @@ void SettingsActivity::rebuildSettingsLists() {
 #endif
   displaySleepSettings = buildDisplaySleepSettingsList(allSettings);
   displayFrontlightSettings = buildDisplayFrontlightSettingsList(allSettings);
-  readerSettings = buildReaderSettingsParentList(allSettings);
+  readerSettings = buildReaderSettingsParentList(allSettings, GUI.groupsJapaneseReaderSettings());
+  readerJapaneseSettings = buildReaderJapaneseSettingsList(allSettings);
   readerFontSettings = buildReaderFontSettingsList(allSettings);
 #if CROSSINK_SCALABLE_FONTS
   if (needsFonts && sdFontSystem.isScalableFamily(SETTINGS.sdFontFamilyName)) {
@@ -451,6 +453,9 @@ void SettingsActivity::setCurrentSettingsForCategory() {
         case SettingAction::ReaderPageLayout:
           currentSettings = &readerPageLayoutSettings;
           break;
+        case SettingAction::ReaderJapanese:
+          currentSettings = &readerJapaneseSettings;
+          break;
         case SettingAction::ScreenMargin:
           currentSettings = &readerScreenMarginSettings;
           break;
@@ -531,6 +536,8 @@ StrId SettingsActivity::activeSubmenuTitleId() const {
       return StrId::STR_READER_FONT_OPTIONS;
     case SettingAction::ReaderPageLayout:
       return StrId::STR_READER_PAGE_LAYOUT;
+    case SettingAction::ReaderJapanese:
+      return StrId::STR_READER_JAPANESE;
     case SettingAction::ScreenMargin:
       return StrId::STR_SCREEN_MARGIN;
     case SettingAction::ControlsPowerButton:
@@ -1727,6 +1734,7 @@ void SettingsActivity::toggleCurrentSetting() {
         break;
       case SettingAction::ReaderFontOptions:
       case SettingAction::ReaderPageLayout:
+      case SettingAction::ReaderJapanese:
       case SettingAction::ScreenMargin:
       case SettingAction::ControlsPowerButton:
       case SettingAction::ControlsHomeButton:

@@ -833,9 +833,25 @@ inline void addSettingByName(std::vector<SettingInfo>& target, const std::vector
   }
 }
 
-inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<SettingInfo>& allSettings) {
+// With groupJapanese (themes that show the Japanese options in their own sub-screen) the parent list holds ten
+// rows and the Japanese items move to buildReaderJapaneseSettingsList(); the default is the legacy flat list.
+inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<SettingInfo>& allSettings,
+                                                              const bool groupJapanese = false) {
   std::vector<SettingInfo> readerSettings;
-  readerSettings.reserve(11);
+  readerSettings.reserve(14);
+  if (groupJapanese) {
+    readerSettings.push_back(SettingInfo::Submenu(StrId::STR_READER_FONT_OPTIONS, SettingAction::ReaderFontOptions));
+    readerSettings.push_back(SettingInfo::Submenu(StrId::STR_READER_PAGE_LAYOUT, SettingAction::ReaderPageLayout));
+    readerSettings.push_back(SettingInfo::Action(StrId::STR_STATUS_BARS, SettingAction::CustomiseStatusBar));
+    readerSettings.push_back(SettingInfo::Submenu(StrId::STR_READER_JAPANESE, SettingAction::ReaderJapanese));
+    addSettingByName(readerSettings, allSettings, StrId::STR_DICTIONARY);
+    addSettingByName(readerSettings, allSettings, StrId::STR_IMAGES);
+    addSettingByName(readerSettings, allSettings, StrId::STR_PUBLISHER_PAGE_NUMBERS);
+    addSettingByName(readerSettings, allSettings, StrId::STR_EMBEDDED_STYLE);
+    addSettingByName(readerSettings, allSettings, StrId::STR_DISABLE_TOUCHSCREEN);
+    addSettingByName(readerSettings, allSettings, StrId::STR_INDEXING_METHOD);
+    return readerSettings;
+  }
   readerSettings.push_back(SettingInfo::Submenu(StrId::STR_READER_FONT_OPTIONS, SettingAction::ReaderFontOptions));
   readerSettings.push_back(SettingInfo::Submenu(StrId::STR_READER_PAGE_LAYOUT, SettingAction::ReaderPageLayout));
   readerSettings.push_back(SettingInfo::Action(StrId::STR_STATUS_BARS, SettingAction::CustomiseStatusBar));
@@ -851,6 +867,17 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
   readerSettings.push_back(SettingInfo::Action(StrId::STR_JP_STUDY_WORDS, SettingAction::JapaneseStudyWords));
   addSettingByName(readerSettings, allSettings, StrId::STR_INDEXING_METHOD);
   return readerSettings;
+}
+
+inline std::vector<SettingInfo> buildReaderJapaneseSettingsList(const std::vector<SettingInfo>& allSettings) {
+  std::vector<SettingInfo> settings;
+  settings.reserve(5);
+  addSettingByName(settings, allSettings, StrId::STR_VERTICAL_JAPANESE);
+  addSettingByName(settings, allSettings, StrId::STR_FURIGANA);
+  addSettingByName(settings, allSettings, StrId::STR_FURIGANA_SIZE);
+  settings.push_back(SettingInfo::Action(StrId::STR_JP_DICTIONARIES, SettingAction::JapaneseDictionaries));
+  settings.push_back(SettingInfo::Action(StrId::STR_JP_STUDY_WORDS, SettingAction::JapaneseStudyWords));
+  return settings;
 }
 
 inline std::vector<SettingInfo> buildBookReaderSettingsParentList(const std::vector<SettingInfo>& allSettings) {

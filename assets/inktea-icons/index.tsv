@@ -105,3 +105,6 @@ problem	Problem	StdNotice	1.8
 tab_layout	Layout tab	DrText	1.8
 tab_go	Go tab	DrText	1.8
 tab_bookmark	Bookmark tab	DrText	1.8
+japanese	Japanese	SCReaderTop	1.8
+font_options	Font Options	SCReaderTop	1.8
+indexing_method	Indexing Method	SCReaderTop	1.8

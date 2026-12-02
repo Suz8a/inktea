@@ -455,7 +455,7 @@ namespace {
 
 void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                            const bool readerContext, const bool showStatus, const bool filenameTitle) const {
-  drawHeaderBand(renderer, rect, title, subtitle, filenameTitle, drawsHeaderRule(title != nullptr));
+  drawHeaderBand(renderer, rect, title, subtitle, filenameTitle, drawsHeaderRule(title != nullptr && title[0] != '\0'));
   if (showStatus) drawDisplayStatusBar(renderer, rect.y);
 }
 
