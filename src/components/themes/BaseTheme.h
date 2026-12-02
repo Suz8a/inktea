@@ -17,6 +17,7 @@ namespace freeink {
 struct Icon;
 namespace ui {
 struct ThemeTokens;
+struct StyleSet;
 }  // namespace ui
 }  // namespace freeink
 struct RecentBook;
@@ -404,6 +405,8 @@ class BaseTheme {
                               const char* /*hint*/) const {
     return false;
   }
+  // True: the keyboard draws outlined keys on white (no gray panel); fills styles with the key look.
+  virtual bool keyboardKeyStyles(freeink::ui::StyleSet&) const { return false; }
   virtual LookupPanelStyle lookupPanelStyle() const { return LookupPanelStyle{}; }
   virtual DrawerStyle drawerStyle() const { return DrawerStyle{}; }
   // Icon drawn left of a settings row label; nullptr = no icon (today).

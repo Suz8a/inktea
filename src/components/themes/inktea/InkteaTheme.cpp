@@ -342,31 +342,69 @@ Rect InkteaTheme::drawPopup(const GfxRenderer& renderer, const char* message, co
   return Rect{x, y, w, h};
 }
 
+bool InkteaTheme::keyboardKeyStyles(freeink::ui::StyleSet& styles) const {
+  styles.explicitlySet = true;
+  styles.normal = outlined(1, 10);
+  styles.selected = outlined(3, 10);
+  styles.focused = styles.selected;
+  styles.active = styles.selected;
+  styles.disabled = outlined(1, 10);
+  styles.disabled.foreground = fui::Paint::dither(fui::Color::LightGray);
+  return true;
+}
+
+// The text field is a framed box (2 px, radius 12) around every line of the entry.
+void InkteaTheme::drawTextField(const GfxRenderer& renderer, const Rect rect, const int /*textWidth*/,
+                                const bool cursorMode, const int contentStartX, const int contentWidth) const {
+  const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  const int x = std::max(0, contentStartX - 15);
+  const int w = (contentWidth > 0 ? contentWidth : renderer.getScreenWidth() - 2 * x) + 30;
+  const int y = rect.y - 14;
+  const int h = rect.height + lineHeight + 28;
+  renderer.drawRoundedRect(x, y, w, h, cursorMode ? 3 : 2, 12, true);
+}
+
 bool InkteaTheme::drawEmptyState(const GfxRenderer& renderer, const Rect area, const freeink::Icon* icon,
                                  const char* message, const char* hint) const {
   if (message == nullptr || message[0] == '\0') return false;
   const bool hasHint = hint != nullptr && hint[0] != '\0';
+  const int maxWidth = std::max(0, area.width - 2 * 24);
+  const auto messageLines = renderer.wrappedText(UI_12_FONT_ID, message, maxWidth, 2, EpdFontFamily::BOLD);
+  const auto hintLines = hasHint ? renderer.wrappedText(SMALL_FONT_ID, hint, maxWidth, 2) : std::vector<std::string>{};
   const int messageH = renderer.getLineHeight(UI_12_FONT_ID);
-  const int hintH = hasHint ? renderer.getLineHeight(UI_10_FONT_ID) : 0;
-  const int iconH = icon != nullptr ? icon->h : 0;
-  const int total = iconH + (iconH > 0 ? kEmptyIconGap : 0) + messageH + (hasHint ? kEmptyHintGap + hintH : 0);
+  const int hintH = renderer.getLineHeight(SMALL_FONT_ID);
+  // Glyphs smaller than 32 px (no large variant yet) are drawn at twice their size.
+  const int iconSize = icon == nullptr ? 0 : (icon->h < 32 ? icon->h * 2 : icon->h);
+  const int total = iconSize + (iconSize > 0 ? kEmptyIconGap : 0) + messageH * static_cast<int>(messageLines.size()) +
+                    (hasHint ? kEmptyHintGap + hintH * static_cast<int>(hintLines.size()) : 0);
   int y = area.y + std::max(0, (area.height - total) / 2);
   if (icon != nullptr) {
-    drawLucideIcon(renderer, *icon, area.x + (area.width - icon->w) / 2, y);
-    y += iconH + kEmptyIconGap;
+    const int ix = area.x + (area.width - iconSize) / 2;
+    if (iconSize == icon->h) {
+      drawLucideIcon(renderer, *icon, ix, y);
+    } else {
+      freeink::ui::GfxRendererTarget target(renderer);
+      target.bitmap(freeink::ui::Rect{static_cast<int16_t>(ix), static_cast<int16_t>(y), static_cast<int16_t>(iconSize),
+                                      static_cast<int16_t>(iconSize)},
+                    freeink::ui::bitmapFromIcon(*icon), freeink::ui::BitmapMode::Stretch,
+                    freeink::ui::Paint::solid(freeink::ui::Color::Black));
+    }
+    y += iconSize + kEmptyIconGap;
   }
-  const int maxWidth = std::max(0, area.width - 2 * 24);
-  const auto shownMessage = renderer.truncatedText(UI_12_FONT_ID, message, maxWidth, EpdFontFamily::BOLD);
-  renderer.drawText(
-      UI_12_FONT_ID,
-      area.x + (area.width - renderer.getTextWidth(UI_12_FONT_ID, shownMessage.c_str(), EpdFontFamily::BOLD)) / 2, y,
-      shownMessage.c_str(), true, EpdFontFamily::BOLD);
+  for (const auto& line : messageLines) {
+    renderer.drawText(
+        UI_12_FONT_ID,
+        area.x + (area.width - renderer.getTextWidth(UI_12_FONT_ID, line.c_str(), EpdFontFamily::BOLD)) / 2, y,
+        line.c_str(), true, EpdFontFamily::BOLD);
+    y += messageH;
+  }
   if (hasHint) {
-    y += messageH + kEmptyHintGap;
-    const auto shownHint = renderer.truncatedText(UI_10_FONT_ID, hint, maxWidth);
-    renderer.drawText(UI_10_FONT_ID,
-                      area.x + (area.width - renderer.getTextWidth(UI_10_FONT_ID, shownHint.c_str())) / 2, y,
-                      shownHint.c_str(), true);
+    y += kEmptyHintGap;
+    for (const auto& line : hintLines) {
+      renderer.drawText(SMALL_FONT_ID, area.x + (area.width - renderer.getTextWidth(SMALL_FONT_ID, line.c_str())) / 2,
+                        y, line.c_str(), true);
+      y += hintH;
+    }
   }
   return true;
 }

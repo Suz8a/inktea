@@ -17,6 +17,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -527,7 +528,11 @@ void EpubReaderClippingListActivity::buildListScreen(UiApp::ScreenType& screen) 
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
   const size_t count = CLIPPINGS.clippingCount();
   if (count == 0) {
-    screen.centeredText(tr(STR_NO_CLIPPINGS), screen.theme().bodyText);
+    const fui::Rect body = screen.body();
+    if (!GUI.drawEmptyState(renderer, Rect{body.x, body.y, body.width, body.height}, &icon_ik_edit_24,
+                            tr(STR_NO_CLIPPINGS), tr(STR_INKTEA_EMPTY_CLIPPINGS_HINT))) {
+      screen.centeredText(tr(STR_NO_CLIPPINGS), screen.theme().bodyText);
+    }
     return;
   }
   FilenameUiFontScope fonts(uiTarget, renderer);

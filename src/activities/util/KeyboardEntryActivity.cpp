@@ -14,6 +14,8 @@
 #include "MappedInputManager.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
+#include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -459,10 +461,13 @@ KeyboardEntryActivity::InputFieldTouchTarget KeyboardEntryActivity::inputFieldTo
 
   const int effectiveMargin = textFieldMargin();
   const int toggleGap = inputType == InputType::Password ? 4 : 0;
-  const int toggleReserve = inputType == InputType::Password ? std::max(renderer.getTextWidth(UI_12_FONT_ID, "[abc]"),
-                                                                        renderer.getTextWidth(UI_12_FONT_ID, "[***]")) +
-                                                                   toggleGap
-                                                             : 0;
+  // inktea: the show/hide glyph sits inside the field at its right edge (a 44 px wide target).
+  const int toggleReserve = inputType == InputType::Password
+                                ? (UITheme::isInktea() ? 44
+                                                       : std::max(renderer.getTextWidth(UI_12_FONT_ID, "[abc]"),
+                                                                  renderer.getTextWidth(UI_12_FONT_ID, "[***]")) +
+                                                             toggleGap)
+                                : 0;
   const int textAreaWidth = pageWidth - 2 * effectiveMargin - toggleReserve;
   const int maxLineWidth = textAreaWidth;
   const bool centerText = metrics.keyboardCenteredText;
@@ -826,10 +831,12 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   const bool isPassword = (inputType == InputType::Password);
   const int effectiveMargin = textFieldMargin();
   const int toggleGap = isPassword ? 4 : 0;
-  const int toggleReserve = isPassword ? std::max(renderer.getTextWidth(UI_12_FONT_ID, "[abc]"),
-                                                  renderer.getTextWidth(UI_12_FONT_ID, "[***]")) +
-                                             toggleGap
-                                       : 0;
+  const int toggleReserve = isPassword
+                                ? (UITheme::isInktea() ? 44
+                                                       : std::max(renderer.getTextWidth(UI_12_FONT_ID, "[abc]"),
+                                                                  renderer.getTextWidth(UI_12_FONT_ID, "[***]")) +
+                                                             toggleGap)
+                                : 0;
   const int textAreaWidth = pageWidth - 2 * effectiveMargin - toggleReserve;
   const int maxLineWidth = textAreaWidth;
   const bool centerText = metrics.keyboardCenteredText;
@@ -920,6 +927,11 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     }
   }
 
+  if (UITheme::isInktea() && !caption.empty()) {
+    const std::string shown = renderer.truncatedText(SMALL_FONT_ID, caption.c_str(), pageWidth - 2 * 16);
+    renderer.drawText(SMALL_FONT_ID, 16 + 2, inputStartY - 14 - 6 - renderer.getLineHeight(SMALL_FONT_ID),
+                      shown.c_str(), true);
+  }
   const int fieldWidth = (inputHeight > 0) ? maxLineWidth : textWidth;
   const int lineMargin = effectiveMargin;
   GUI.drawTextField(renderer, Rect{0, inputStartY, pageWidth, inputHeight}, fieldWidth, cursorMode, lineMargin,
@@ -943,7 +955,14 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     renderer.drawLine(cX + 1, cBottom, cX + serifW, cBottom, 2, true);
   }
 
-  if (isPassword) {
+  if (isPassword && UITheme::isInktea()) {
+    // inktea: eye glyph inside the field; framed 3 px when the buttons select it.
+    const freeink::Icon& eye = passwordVisible ? icon_ik_hide_password_24 : icon_ik_show_password_24;
+    const int eyeX = effectiveMargin + maxLineWidth + 10;
+    const int eyeY = inputStartY + inputHeight + (lineHeight - eye.h) / 2;
+    drawLucideIcon(renderer, eye, eyeX, eyeY);
+    if (cursorMode && togglePos) renderer.drawRoundedRect(eyeX - 6, eyeY - 6, eye.w + 12, eye.h + 12, 3, 10, true);
+  } else if (isPassword) {
     const char* toggleLabel = passwordVisible ? "[***]" : "[abc]";
     const int toggleWidth = renderer.getTextWidth(UI_12_FONT_ID, toggleLabel);
     const int toggleX = pageWidth - effectiveMargin - toggleWidth;
@@ -1107,6 +1126,14 @@ void KeyboardEntryActivity::render(RenderLock&&) {
       }
     }
   }
+  fui::StyleSet inkteaKeys;
+  const bool outlinedKeys = GUI.keyboardKeyStyles(inkteaKeys);
+  if (outlinedKeys) {
+    // inktea: outlined keys on white, no panel fill; 41 px keys, 6 px gaps, 44 px minimum targets.
+    props.keyStyles = inkteaKeys;
+    props.keyRadius = 10;
+    props.minTouchSize = 44;
+  }
   props.keyAction = ACTION_KEY;  // one action id; loop() dispatches on key value
   props.okLabel = tr(STR_OK);
   // Match the label to the layer the mode key leads back from: the symbols
@@ -1125,6 +1152,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     props.background = fui::Paint::none();
     props.altHintRightPadding = 5;
   }
+  if (outlinedKeys) props.background = fui::Paint::none();
   frame.target().fill(kbRect, props.background);
   // The SDK fills the keys rect with this paint too. The outer fill already
   // covers it and the surrounding panel, so avoid drawing that area twice.

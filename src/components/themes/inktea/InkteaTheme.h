@@ -39,6 +39,10 @@ constexpr ThemeMetrics values = [] {
   v.optionPopupTitleGap = 12;
   v.optionPopupDialogSideMargin = 24;
   v.optionPopupTitleSeparator = false;
+  // Keyboard: 41 px keys with 6 px gaps (47 px pitch); the field is a framed box 16 px in from the edges.
+  v.keyboardKeyHeight = 41;
+  v.keyboardKeySpacing = 6;
+  v.keyboardTextFieldWidthPercent = 87;
   return v;
 }();
 }  // namespace InkteaMetrics
@@ -61,6 +65,9 @@ class InkteaTheme : public LyraTheme {
   bool drawsHeaderRule(bool /*hasTitle*/) const override { return false; }
   bool drawEmptyState(const GfxRenderer& renderer, Rect area, const freeink::Icon* icon, const char* message,
                       const char* hint) const override;
+  bool keyboardKeyStyles(freeink::ui::StyleSet& styles) const override;
+  void drawTextField(const GfxRenderer& renderer, Rect rect, int textWidth, bool cursorMode = false,
+                     int contentStartX = 0, int contentWidth = 0) const override;
   LookupPanelStyle lookupPanelStyle() const override;
   DrawerStyle drawerStyle() const override;
   const freeink::Icon* settingIcon(StrId id) const override;

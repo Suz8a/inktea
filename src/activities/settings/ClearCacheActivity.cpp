@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include "MappedInputManager.h"
+#include "components/InkteaCardFlow.h"
 #include "components/TouchActionButtons.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
@@ -16,7 +17,12 @@
 
 namespace {
 
+// inktea: the warning, progress and result states as one framed card; the buttons of the warning card are hit-tested
+// with the layout it was last drawn with.
+TouchActionButtons::Layout sInkteaButtons;
+
 TouchActionButtons::Layout touchActionLayout(const GfxRenderer& renderer) {
+  if (UITheme::isInktea() && sInkteaButtons.count == 2) return sInkteaButtons;
   auto& theme = UITheme::getInstance();
   const auto& metrics = theme.getMetrics();
   const Rect screen = theme.getScreenSafeArea(renderer, true, false);
@@ -51,6 +57,46 @@ void ClearCacheActivity::render(RenderLock&&) {
     TouchHeaderBackButton::draw(renderer, header, tr(STR_CLEAR_READING_CACHE), false);
   } else {
     GUI.drawHeader(renderer, header, tr(STR_CLEAR_READING_CACHE));
+  }
+
+  if (UITheme::isInktea()) {
+    const Rect body{0, header.y + header.height, pageWidth, pageHeight - header.y - header.height};
+    InkteaCardFlow::Flow flow(renderer, body);
+    const char* labels[] = {tr(STR_CLEAR_BUTTON), tr(STR_CANCEL)};
+    std::string resultText = std::to_string(clearedCount) + " " + std::string(tr(STR_ITEMS_REMOVED));
+    if (failedCount > 0) resultText += ", " + std::to_string(failedCount) + " " + std::string(tr(STR_FAILED_LOWER));
+    sInkteaButtons = TouchActionButtons::Layout();
+    sInkteaButtons = flow.run(true, 2, 5, [&](InkteaCardFlow::Flow& f) {
+      switch (state) {
+        case WARNING:
+          f.text(UI_10_FONT_ID, tr(STR_CLEAR_CACHE_WARNING_1));
+          f.text(UI_10_FONT_ID, tr(STR_CLEAR_CACHE_WARNING_2), EpdFontFamily::BOLD);
+          f.text(SMALL_FONT_ID, tr(STR_CLEAR_CACHE_WARNING_3));
+          f.text(SMALL_FONT_ID, tr(STR_CLEAR_CACHE_WARNING_4));
+          f.buttons(2, labels, 0);
+          break;
+        case CLEARING:
+          f.text(UI_12_FONT_ID, tr(STR_CLEARING_CACHE));
+          break;
+        case SUCCESS:
+          f.text(UI_12_FONT_ID, tr(STR_CACHE_CLEARED), EpdFontFamily::BOLD);
+          f.text(SMALL_FONT_ID, resultText.c_str());
+          break;
+        default:
+          f.text(UI_12_FONT_ID, tr(STR_CLEAR_CACHE_FAILED), EpdFontFamily::BOLD);
+          f.text(SMALL_FONT_ID, tr(STR_CHECK_SERIAL_OUTPUT));
+          break;
+      }
+    });
+    if (state == WARNING && !mappedInput.hasTouch()) {
+      const auto hints = mappedInput.mapLabels(tr(STR_CANCEL), tr(STR_CLEAR_BUTTON), "", "");
+      GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
+    } else if (state == SUCCESS || state == FAILED) {
+      const auto hints = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", "", "");
+      GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
+    }
+    renderer.displayBuffer();
+    return;
   }
 
   if (state == WARNING) {

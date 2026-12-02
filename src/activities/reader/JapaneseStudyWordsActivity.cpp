@@ -15,6 +15,7 @@
 #include "components/CompactHeader.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 
 namespace {
@@ -225,7 +226,10 @@ void JapaneseStudyWordsActivity::render(RenderLock&&) {
   const char* buttonLabel = nullptr;
 
   if (count == 0) {
-    renderer.drawCenteredText(UI_10_FONT_ID, y + (bottom - y) / 2, tr(STR_JP_STUDY_WORDS_EMPTY));
+    if (!GUI.drawEmptyState(renderer, Rect{safe.x, y, safe.width, bottom - y}, &icon_ik_japanese_study_words_56,
+                            tr(STR_JP_STUDY_WORDS_EMPTY), tr(STR_INKTEA_EMPTY_STUDY_HINT))) {
+      renderer.drawCenteredText(UI_10_FONT_ID, y + (bottom - y) / 2, tr(STR_JP_STUDY_WORDS_EMPTY));
+    }
     button_ = {};
   } else if (detail_) {
     JapaneseStudyWord word;

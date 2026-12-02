@@ -209,7 +209,11 @@ void OpdsServerListActivity::buildListScreen(UiApp::ScreenType& screen) {
 
   const int itemCount = getItemCount();
   if (itemCount == 0) {
-    screen.centeredText(tr(STR_NO_SERVERS), screen.theme().bodyText);
+    const fui::Rect body = screen.body();
+    if (!GUI.drawEmptyState(renderer, Rect{body.x, body.y, body.width, body.height}, &icon_ik_opds_servers_24,
+                            tr(STR_NO_SERVERS), nullptr)) {
+      screen.centeredText(tr(STR_NO_SERVERS), screen.theme().bodyText);
+    }
     return;
   }
 

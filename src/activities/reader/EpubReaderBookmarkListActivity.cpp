@@ -13,6 +13,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 
 namespace fui = freeink::ui;
 namespace {
@@ -204,7 +205,11 @@ void EpubReaderBookmarkListActivity::buildListScreen(UiApp::ScreenType& screen) 
                                  static_cast<int16_t>(safe.x)});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
   if (bookmarks.empty()) {
-    screen.centeredText(tr(STR_NO_BOOKMARKS), screen.theme().bodyText);
+    const fui::Rect body = screen.body();
+    if (!GUI.drawEmptyState(renderer, Rect{body.x, body.y, body.width, body.height}, &icon_ik_saved_56,
+                            tr(STR_NO_BOOKMARKS), tr(STR_INKTEA_EMPTY_BOOKMARKS_HINT))) {
+      screen.centeredText(tr(STR_NO_BOOKMARKS), screen.theme().bodyText);
+    }
     return;
   }
   FilenameUiFontScope fonts(uiTarget, renderer);

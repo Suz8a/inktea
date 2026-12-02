@@ -30,6 +30,9 @@ class KeyboardEntryActivity : public Activity {
         inputType(inputType),
         minLength(minLength) {}
 
+  // A short line above the field (the network name on the Wi-Fi password screen); drawn by the inktea theme only.
+  void setCaption(std::string value) { caption = std::move(value); }
+
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -38,6 +41,7 @@ class KeyboardEntryActivity : public Activity {
   uint8_t inputPollDelayMs() const override { return mappedInput.hasTouchHardware() ? 2 : 10; }
 
  private:
+  std::string caption;
 #ifdef SIMULATOR
   friend struct ScreenCalibrationSmokeTest;
 #endif
