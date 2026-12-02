@@ -572,3 +572,5 @@ void InkteaTheme::drawButtonMenu(GfxRenderer& renderer, const Rect rect, const i
     drawChevron(renderer, tile.x + tile.width - 16 - 12, tile.y + (rowH - 20) / 2);
   }
 }
+
+void inkteaFormatTimeLeft(const uint32_t seconds, char* buf, const size_t len) { formatTimeLeft(seconds, buf, len); }

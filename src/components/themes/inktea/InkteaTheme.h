@@ -43,6 +43,9 @@ constexpr ThemeMetrics values = [] {
 }();
 }  // namespace InkteaMetrics
 
+// "3h 10m left", "45m left", "< 1 min left" (inktea wording).
+void inkteaFormatTimeLeft(uint32_t seconds, char* buf, size_t len);
+
 // The inktea UI redesign. It derives from Lyra so that every screen not yet redesigned keeps the Lyra look; only
 // this class overrides the redesign hooks declared on BaseTheme.
 class InkteaTheme : public LyraTheme {
@@ -53,6 +56,7 @@ class InkteaTheme : public LyraTheme {
   bool groupsJapaneseReaderSettings() const override { return true; }
   bool subScreensUseOwnHeader() const override { return true; }
   bool libraryChrome() const override { return true; }
+  bool hasTabbedStats() const override { return true; }
   // The boards show no rule under any header (titles are drawn by the screens, tab bars bring their own).
   bool drawsHeaderRule(bool /*hasTitle*/) const override { return false; }
   bool drawEmptyState(const GfxRenderer& renderer, Rect area, const freeink::Icon* icon, const char* message,

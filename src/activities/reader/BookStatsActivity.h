@@ -9,6 +9,7 @@
 #include "BookReadingStats.h"
 #include "BookStatsView.h"
 #include "GlobalReadingStats.h"
+#include "InkteaStatsView.h"
 #include "InsightsData.h"
 #include "InsightsView.h"
 
@@ -27,6 +28,7 @@ class BookStatsActivity final : public Activity {
   std::unique_ptr<InsightsData> insights;
   InsightsView::State insightsState;
   InsightsView::Targets insightsTargets;
+  InkteaStatsView::State inkState;
   bool showAllDevicesStats = false;
   bool returnToHomeOnExit = false;
   float progressPercent = -1.0f;
@@ -62,6 +64,9 @@ class BookStatsActivity final : public Activity {
   bool showPreviousStatsPage();
   bool showNextStatsPage();
   void loadInsights();
+  // inktea: the tabbed Reading Stats (BaseTheme::hasTabbedStats).
+  InkteaStatsView::Model inkteaModel() const;
+  void handleInkteaInput();
   void handleInsightsInput();
   int pageIndex() const;
   int pageCount() const { return showAllDevicesStats ? 4 : 3; }

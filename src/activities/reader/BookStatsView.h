@@ -17,7 +17,7 @@ constexpr int DateAdjustUp = 20;
 constexpr int DateAdjustDown = 21;
 constexpr int DateSave = 22;
 constexpr int DateCancel = 23;
-constexpr int SyncAll = 24;
+constexpr int SyncAll = 24;  // inktea ids: InkteaStatsView.h (30..50)
 
 constexpr int dateField(const int index) { return DateFieldBase + index; }
 }  // namespace BookStatsTouchTarget

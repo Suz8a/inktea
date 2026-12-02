@@ -310,6 +310,11 @@ void BookStatsActivity::onEnter() {
   ignoreInitialConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
   ignoreInitialPowerRelease = mappedInput.isPressed(MappedInputManager::Button::Power);
   if (bookCachePath.empty()) page = Page::ThisDevice;
+  if (GUI.hasTabbedStats()) {
+    // Book is the first tab while a book is open; with none the stats open on Totals.
+    inkState.tab = bookCachePath.empty() ? InkteaStatsView::TOTALS : InkteaStatsView::BOOK;
+    if (halClock.isAvailable()) loadInsights();
+  }
   loadDailySummary();
   previousOrientation = renderer.getOrientation();
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
@@ -527,6 +532,143 @@ void BookStatsActivity::startSyncReadingStats() {
   });
 }
 
+InkteaStatsView::Model BookStatsActivity::inkteaModel() const {
+  InkteaStatsView::Model model;
+  model.hasBook = !bookCachePath.empty();
+  model.hasClock = halClock.isAvailable();
+  model.hasAllDevices = showAllDevicesStats;
+  model.canSync = canSyncReadingStats();
+  model.canEdit = hasEditableBook();
+  model.title = &bookTitle;
+  model.syncPath = &syncBookPath;
+  model.stats = &stats;
+  model.percent = progressPercent;
+  model.hasEstimate = hasEstimatedTimeLeft;
+  model.estimateSeconds = estimatedTimeLeftSeconds;
+  model.device = &globalStats;
+  model.all = &allDevicesStats;
+  model.insights = insights.get();
+  return model;
+}
+
+void BookStatsActivity::handleInkteaInput() {
+  using namespace InkteaStatsView;
+  const Model model = inkteaModel();
+  Tab tabs[TAB_COUNT];
+  const int tabCount = visibleTabs(model, tabs);
+  int index = 0;
+  for (int i = 0; i < tabCount; ++i) {
+    if (tabs[i] == inkState.tab) index = i;
+  }
+  inkState.tab = tabs[index];
+  const int pages = InkteaStatsView::pageCount(model, inkState);
+  const auto goTab = [&](const int i, const bool last) {
+    inkState.tab = tabs[i];
+    inkState.sub = last ? InkteaStatsView::pageCount(model, inkState) - 1 : 0;
+    inkState.selected = 0;
+    requestUpdate();
+  };
+  const auto next = [&]() {
+    if (inkState.sub + 1 < pages) {
+      ++inkState.sub;
+      inkState.selected = 0;
+      requestUpdate();
+    } else if (inkState.detail < 0 && index + 1 < tabCount) {
+      goTab(index + 1, false);
+    }
+  };
+  const auto previous = [&]() {
+    if (inkState.sub > 0) {
+      --inkState.sub;
+      inkState.selected = 0;
+      requestUpdate();
+      return true;
+    }
+    if (inkState.detail < 0 && index > 0) {
+      goTab(index - 1, true);
+      return true;
+    }
+    return false;
+  };
+  const auto back = [&]() {
+    if (inkState.detail >= 0) {
+      inkState.sub = inkState.detail / kRowsPerPage;
+      inkState.selected = inkState.detail % kRowsPerPage;
+      inkState.detail = -1;
+      requestUpdate();
+    } else {
+      exitStatsActivity();
+    }
+  };
+  const bool bookList = inkState.detail < 0 && inkState.tab == LIBRARY && insights && !insights->books.empty() &&
+                        inkState.sub < pages - 1;
+  const auto openRow = [&](const int row) {
+    const int book = inkState.sub * kRowsPerPage + row;
+    if (!insights || book >= static_cast<int>(std::min(insights->books.size(), InsightsData::MAX_BOOKS))) return;
+    inkState.detail = book;
+    inkState.sub = 0;
+    requestUpdate();
+  };
+
+  if (TouchHeaderBackButton::wasTapped(mappedInput, TouchHeaderBackButton::compactHeaderRect(renderer))) {
+    back();
+    return;
+  }
+  int target = -1;
+  if (mappedInput.wasItemTapped(target)) {
+    if (target == BookStatsTouchTarget::SyncAll && canSyncReadingStats()) {
+      startSyncReadingStats();
+    } else if ((target == kHeaderEdit || target == BookStatsTouchTarget::StartedDaysStat) && hasEditableBook() &&
+               inkState.tab == BOOK && inkState.detail < 0) {
+      beginDateEditing();
+    } else if (target >= kTabBase && target < kTabBase + tabCount && inkState.detail < 0) {
+      goTab(target - kTabBase, false);
+    } else if (target >= kRowBase && target < kRowBase + kRowsPerPage && bookList) {
+      openRow(target - kRowBase);
+    }
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) &&
+      mappedInput.wasSwipe() == MappedInputManager::SwipeDir::None) {
+    mappedInput.suppressNextBackRelease();
+    back();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    mappedInput.suppressNextConfirmRelease();
+    if (bookList) {
+      openRow(inkState.selected);
+    } else if (inkState.tab == BOOK && inkState.detail < 0 && hasEditableBook()) {
+      beginDateEditing();
+    } else if (inkState.tab == TOTALS && canSyncReadingStats()) {
+      startSyncReadingStats();
+    } else {
+      exitStatsActivity();
+    }
+    return;
+  }
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Left) {
+    next();
+  } else if (swipe == MappedInputManager::SwipeDir::Right) {
+    if (!previous()) back();
+  } else if (bookList && mappedInput.wasPressed(MappedInputManager::Button::Down)) {
+    const int rows = std::min(kRowsPerPage, static_cast<int>(insights->books.size()) - inkState.sub * kRowsPerPage);
+    inkState.selected = (inkState.selected + 1) % std::max(1, rows);
+    requestUpdate();
+  } else if (bookList && mappedInput.wasPressed(MappedInputManager::Button::Up)) {
+    const int rows = std::min(kRowsPerPage, static_cast<int>(insights->books.size()) - inkState.sub * kRowsPerPage);
+    inkState.selected = (inkState.selected + std::max(1, rows) - 1) % std::max(1, rows);
+    requestUpdate();
+  } else if (mappedInput.wasPressed(MappedInputManager::Button::Right) ||
+             mappedInput.wasPressed(MappedInputManager::Button::Down)) {
+    next();
+  } else if (mappedInput.wasPressed(MappedInputManager::Button::Left) ||
+             mappedInput.wasPressed(MappedInputManager::Button::Up)) {
+    previous();
+  }
+}
+
 void BookStatsActivity::loop() {
   if (InputReleaseGuard::consumeInitialRelease(mappedInput, MappedInputManager::Button::Back,
                                                ignoreInitialBackRelease) ||
@@ -534,6 +676,11 @@ void BookStatsActivity::loop() {
                                                ignoreInitialPowerRelease) ||
       InputReleaseGuard::consumeInitialRelease(mappedInput, MappedInputManager::Button::Confirm,
                                                ignoreInitialConfirmRelease)) {
+    return;
+  }
+
+  if (GUI.hasTabbedStats() && page != Page::EditDates) {
+    handleInkteaInput();
     return;
   }
 
@@ -597,6 +744,10 @@ void BookStatsActivity::loop() {
       }
       if (tappedTarget == BookStatsTouchTarget::DateAdjustDown) {
         adjustSelectedDateField(-1);
+        return;
+      }
+      if (tappedTarget == InkteaStatsView::kClearStart || tappedTarget == InkteaStatsView::kClearFinished) {
+        clearEditedDate(tappedTarget == InkteaStatsView::kClearFinished);
         return;
       }
       if (tappedTarget == BookStatsTouchTarget::DateSave) {
@@ -690,6 +841,15 @@ void BookStatsActivity::loop() {
 }
 
 void BookStatsActivity::render(RenderLock&&) {
+  if (GUI.hasTabbedStats()) {
+    if (page == Page::EditDates) {
+      InkteaStatsView::renderEdit(renderer, &mappedInput, bookTitle, stats, selectedEditField);
+    } else {
+      InkteaStatsView::render(renderer, &mappedInput, inkteaModel(), inkState);
+    }
+    renderer.displayBuffer();
+    return;
+  }
   if (usesNoRtcSingleScreenLayout()) {
     renderNoRtcCombinedStatsPage(renderer, &mappedInput, bookTitle, stats, progressPercent, hasEstimatedTimeLeft,
                                  estimatedTimeLeftSeconds, globalStats,

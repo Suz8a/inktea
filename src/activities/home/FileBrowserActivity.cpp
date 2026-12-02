@@ -1471,7 +1471,8 @@ void FileBrowserActivity::buildListScreen(UiApp::ScreenType& screen) {
     settings.styles = fui::plainStyles(fui::Paint::solid(fui::Color::Black));
     settings.minTouchSize = screen.theme().minTouchSize;
     screen.button(settings, settingsRect);
-    const auto icon = fui::bitmapFromIcon(icon_sliders_horizontal_24);
+    // inktea: the approved set reserves the sliders for Settings; this header button opens a menu.
+    const auto icon = fui::bitmapFromIcon(GUI.libraryChrome() ? icon_ik_menu_24 : icon_sliders_horizontal_24);
     const int16_t iconX = static_cast<int16_t>(settingsRect.x + (settingsRect.width - icon.width) / 2);
     const int16_t iconY = static_cast<int16_t>(backLayout.iconRect.y + TouchHeaderBackButton::TITLE_VERTICAL_OFFSET +
                                                (backLayout.iconRect.height - icon.height) / 2);
