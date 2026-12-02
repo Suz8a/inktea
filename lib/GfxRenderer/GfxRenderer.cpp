@@ -4368,24 +4368,45 @@ bool GfxRenderer::drawGlyphSmoothCentered(const int fontId, const uint32_t cp, c
                                      : (((bitmap[pos >> 3] >> (7 - (pos & 7))) & 1) ? 3 : 0));
   };
   const float kInvTwoSigma2 = 1.0f / (2 * smoothing * smoothing);
+  // The Gaussian is separable (exp(-(ex^2+ey^2)k) = exp(-ex^2 k) * exp(-ey^2 k)), so the 5 horizontal weights of each
+  // output column are computed once, instead of 25 exp() calls per output pixel (about 400 ms for a 95 x 91 glyph).
+  constexpr int kTaps = 5;
+  std::vector<float> columnWeights;
+  columnWeights.reserve(static_cast<size_t>(dstW) * (kTaps + 1));
+  for (int dx = 0; dx < dstW; ++dx) {
+    const float fx = (dx + 0.5f) * srcW / dstW - 0.5f;
+    const int cx = static_cast<int>(std::lround(fx));
+    float total = 0.0f;
+    for (int k = 0; k < kTaps; ++k) {
+      const float ex = (cx - 2 + k) - fx;
+      const float w = std::exp(-ex * ex * kInvTwoSigma2);
+      columnWeights.push_back(w);
+      total += w;
+    }
+    columnWeights.push_back(total);
+  }
   for (int dy = 0; dy < dstH; ++dy) {
     const float fy = (dy + 0.5f) * srcH / dstH - 0.5f;
     const int cy = static_cast<int>(std::lround(fy));
+    float rowWeights[kTaps];
+    float rowTotal = 0.0f;
+    for (int k = 0; k < kTaps; ++k) {
+      const float ey = (cy - 2 + k) - fy;
+      rowWeights[k] = std::exp(-ey * ey * kInvTwoSigma2);
+      rowTotal += rowWeights[k];
+    }
     for (int dx = 0; dx < dstW; ++dx) {
       const float fx = (dx + 0.5f) * srcW / dstW - 0.5f;
       const int cx = static_cast<int>(std::lround(fx));
+      const float* wx = &columnWeights[static_cast<size_t>(dx) * (kTaps + 1)];
       float sum = 0.0f;
-      float weight = 0.0f;
-      for (int sy = cy - 2; sy <= cy + 2; ++sy) {
-        const float ey = sy - fy;
-        for (int sx = cx - 2; sx <= cx + 2; ++sx) {
-          const float ex = sx - fx;
-          const float w = std::exp(-(ex * ex + ey * ey) * kInvTwoSigma2);
-          sum += coverage(sx, sy) * w;
-          weight += w;
-        }
+      for (int ky = 0; ky < kTaps; ++ky) {
+        float rowSum = 0.0f;
+        for (int kx = 0; kx < kTaps; ++kx) rowSum += coverage(cx - 2 + kx, cy - 2 + ky) * wx[kx];
+        sum += rowSum * rowWeights[ky];
       }
-      if (sum >= 1.45f * weight) draw2BitFontPixel(*this, renderMode, originX + dx, originY + dy, 3, black);
+      if (sum >= 1.45f * wx[kTaps] * rowTotal)
+        draw2BitFontPixel(*this, renderMode, originX + dx, originY + dy, 3, black);
     }
   }
   return true;
