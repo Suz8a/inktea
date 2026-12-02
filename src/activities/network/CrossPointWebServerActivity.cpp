@@ -23,6 +23,8 @@
 #include "components/CompactHeader.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
+#include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
@@ -564,7 +566,17 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
   renderHeader();
   const int subHeaderTop = CompactHeader::contentTop(renderer);
-  GUI.drawSubHeader(renderer, Rect{safe.x, subHeaderTop, pageWidth, metrics.tabBarHeight}, connectedSSID.c_str());
+  if (UITheme::isInktea()) {
+    // inktea: the network as a framed row with the Wi-Fi glyph.
+    const int rowH = std::max(44, metrics.tabBarHeight);
+    renderer.drawRoundedRect(safe.x + 16, subHeaderTop, pageWidth - 32, rowH, 1, 12, true);
+    drawLucideIcon(renderer, icon_ik_wi_fi_24, safe.x + 28, subHeaderTop + (rowH - 24) / 2);
+    const std::string ssid = renderer.truncatedText(UI_10_FONT_ID, connectedSSID.c_str(), pageWidth - 140);
+    renderer.drawText(UI_10_FONT_ID, safe.x + 64, subHeaderTop + (rowH - renderer.getLineHeight(UI_10_FONT_ID)) / 2,
+                      ssid.c_str(), true);
+  } else {
+    GUI.drawSubHeader(renderer, Rect{safe.x, subHeaderTop, pageWidth, metrics.tabBarHeight}, connectedSSID.c_str());
+  }
 
   if (!isApMode) {
     renderWifiIndicator(subHeaderTop);

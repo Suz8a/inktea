@@ -131,6 +131,7 @@ class WifiSelectionActivity final : public Activity {
   void buildListScreen(UiApp::ScreenType& screen);
 
   void renderNetworkList(const Rect* screen, const ThemeMetrics* metrics);
+  void renderInktea(const Rect& screen);
   void renderPasswordEntry(const Rect* screen, const ThemeMetrics* metrics) const;
   void renderConnecting(const Rect* screen, const ThemeMetrics* metrics) const;
   void renderConnected(const Rect* screen, const ThemeMetrics* metrics) const;

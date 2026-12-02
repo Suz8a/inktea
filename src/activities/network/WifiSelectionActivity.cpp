@@ -24,6 +24,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -32,7 +33,145 @@ namespace {
 
 constexpr fui::ActionId ACTION_ROW = 1;
 
-TouchActionButtons::Layout promptActionLayout(const Rect& screen, const ThemeMetrics& metrics, const int lineHeight) {
+// inktea: a framed card (330 px, 2 px frame, radius 18) with an optional glyph and title, up to two lines, a wrapped
+// message and up to two side-by-side buttons. With draw false it only measures, so touch hit areas share the layout.
+struct InkteaCardSpec {
+  const freeink::Icon* icon = nullptr;
+  const char* title = nullptr;
+  bool titleBold = true;
+  const char* line1 = nullptr;
+  const char* line2 = nullptr;
+  const char* message = nullptr;
+  uint8_t buttons = 0;
+};
+
+constexpr int kCardWidth = 330;
+constexpr int kCardPad = 20;
+constexpr int kCardButtonH = 48;
+
+TouchActionButtons::Layout inkteaCard(const GfxRenderer& renderer, const Rect& screen, const InkteaCardSpec& spec,
+                                      const bool draw, const char* const* labels = nullptr, const int primary = -1,
+                                      const int selected = -1) {
+  const int w = std::min(kCardWidth, screen.width - 32);
+  const int textW = w - 32;
+  const int l12 = renderer.getLineHeight(UI_12_FONT_ID);
+  const int l10 = renderer.getLineHeight(UI_10_FONT_ID);
+  const int lSmall = renderer.getLineHeight(SMALL_FONT_ID);
+  std::vector<std::string> messageLines;
+  if (spec.message != nullptr) messageLines = renderer.wrappedText(SMALL_FONT_ID, spec.message, textW, 2);
+  int h = kCardPad + l12;
+  if (spec.line1 != nullptr) h += 10 + l10;
+  if (spec.line2 != nullptr) h += 6 + l10;
+  if (!messageLines.empty()) h += 6 + lSmall * static_cast<int>(messageLines.size());
+  h += spec.buttons > 0 ? 14 + kCardButtonH + 16 : kCardPad;
+  const int x = screen.x + (screen.width - w) / 2;
+  const int y = screen.y + (screen.height - h) * 2 / 5;
+  TouchActionButtons::Layout layout;
+  layout.container = Rect{x, y, w, h};
+  if (spec.buttons > 0) {
+    layout = TouchActionButtons::horizontal(Rect{x + 16, y + h - 16 - kCardButtonH, w - 32, kCardButtonH}, spec.buttons,
+                                            kCardButtonH, 8);
+    // The confirming choice sits at the right: logical button 0 takes the right-hand place.
+    if (spec.buttons == 2) std::swap(layout.buttons[0], layout.buttons[1]);
+    layout.container = Rect{x, y, w, h};
+  }
+  if (!draw) return layout;
+
+  renderer.fillRoundedRect(x, y, w, h, 18, Color::White);
+  renderer.drawRoundedRect(x, y, w, h, 2, 18, true);
+  const auto style = spec.titleBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+  int cy = y + kCardPad;
+  if (spec.title != nullptr) {
+    const std::string title = renderer.truncatedText(UI_12_FONT_ID, spec.title, textW - (spec.icon ? 36 : 0), style);
+    const int tw = renderer.getTextWidth(UI_12_FONT_ID, title.c_str(), style);
+    const int iconW = spec.icon != nullptr ? spec.icon->w + 8 : 0;
+    int tx = x + (w - tw - iconW) / 2;
+    if (spec.icon != nullptr) {
+      drawLucideIcon(renderer, *spec.icon, tx, cy + (l12 - spec.icon->h) / 2);
+      tx += iconW;
+    }
+    renderer.drawText(UI_12_FONT_ID, tx, cy, title.c_str(), true, style);
+  }
+  cy += l12;
+  const Rect inner{x + 16, y, w - 32, h};
+  const auto centred = [&](const int font, const char* text, const int top) {
+    const std::string shown = renderer.truncatedText(font, text, textW);
+    UITheme::drawCenteredText(renderer, inner, font, top, shown.c_str());
+  };
+  if (spec.line1 != nullptr) {
+    cy += 8;
+    centred(UI_10_FONT_ID, spec.line1, cy);
+    cy += l10;
+  }
+  if (spec.line2 != nullptr) {
+    cy += 6;
+    centred(UI_10_FONT_ID, spec.line2, cy);
+    cy += l10;
+  }
+  if (!messageLines.empty()) {
+    cy += 6;
+    for (const auto& line : messageLines) {
+      UITheme::drawCenteredText(renderer, inner, SMALL_FONT_ID, cy, line.c_str());
+      cy += lSmall;
+    }
+  }
+  if (spec.buttons > 0 && labels != nullptr) {
+    TouchActionButtons::drawFramed(renderer, layout, labels, primary, selected, UI_10_FONT_ID);
+  }
+  return layout;
+}
+
+// The Save and Forget prompts' buttons (touch hits and drawing).
+TouchActionButtons::Layout inkteaPromptLayout(const GfxRenderer& renderer, const Rect& screen, const bool forget) {
+  InkteaCardSpec spec;
+  spec.title = "";
+  spec.line1 = "";
+  if (forget) {
+    spec.message = tr(STR_FORGET_AND_REMOVE);
+  } else {
+    spec.line2 = "";
+  }
+  spec.buttons = 2;
+  return inkteaCard(renderer, screen, spec, false);
+}
+
+// inktea: where the list drew its rows, so status icons can be placed on them.
+struct ListGeometry {
+  int bodyY = 0;
+  int right = 0;
+  int rowHeight = 56;
+  int rowGap = 8;
+};
+ListGeometry sListGeo;
+
+int signalBars(const int32_t rssi) { return rssi >= -50 ? 4 : rssi >= -60 ? 3 : rssi >= -70 ? 2 : 1; }
+
+// Four rising bars, filled up to the level and outlined above it.
+void drawSignalBars(const GfxRenderer& renderer, const int x, const int bottom, const int level) {
+  for (int i = 0; i < 4; ++i) {
+    const int h = 5 + i * 4;
+    const int bx = x + i * 6;
+    if (i < level) {
+      renderer.fillRect(bx, bottom - h, 4, h, true);
+    } else {
+      renderer.drawRect(bx, bottom - h, 4, h, true);
+    }
+  }
+}
+
+// The single Done button of the connected and failed cards.
+TouchActionButtons::Layout inkteaDoneLayout(const GfxRenderer& renderer, const Rect& screen, const bool connected) {
+  InkteaCardSpec spec;
+  spec.title = "";
+  spec.line1 = "";
+  if (connected) spec.line2 = "";
+  spec.buttons = 1;
+  return inkteaCard(renderer, screen, spec, false);
+}
+
+TouchActionButtons::Layout promptActionLayout(const GfxRenderer& renderer, const Rect& screen,
+                                              const ThemeMetrics& metrics, const int lineHeight, const bool forget) {
+  if (UITheme::isInktea()) return inkteaPromptLayout(renderer, screen, forget);
   constexpr int totalHeight = TouchActionButtons::kDefaultHeight * 2 + TouchActionButtons::kDefaultGap;
   const int top = screen.y + (screen.height - lineHeight * 3) / 2 + 80;
   return TouchActionButtons::vertical(Rect{screen.x + metrics.contentSidePadding, top,
@@ -485,7 +624,11 @@ void WifiSelectionActivity::rebuildNetworkRowItems() {
     const auto& network = networks[i];
     fui::ListItem item;
     item.label = network.isHiddenPlaceholder ? tr(STR_ADD_HIDDEN_NETWORK) : network.ssid.c_str();
-    if (!networkStatuses[i].empty()) item.value = networkStatuses[i].c_str();
+    if (UITheme::isInktea()) {
+      item.icon = fui::bitmapFromIcon(network.isHiddenPlaceholder ? icon_ik_add_hidden_network_24 : icon_ik_wi_fi_24);
+    } else if (!networkStatuses[i].empty()) {
+      item.value = networkStatuses[i].c_str();
+    }
     item.actionValue = static_cast<int16_t>(i);
     networkRowItems.push_back(item);
   }
@@ -959,7 +1102,7 @@ void WifiSelectionActivity::loop() {
     if (mappedInput.hasTouch()) {
       const Rect screen = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
       const auto height = renderer.getLineHeight(UI_10_FONT_ID);
-      const auto actions = promptActionLayout(screen, UITheme::getInstance().getMetrics(), height);
+      const auto actions = promptActionLayout(renderer, screen, UITheme::getInstance().getMetrics(), height, false);
       int tx = 0;
       int ty = 0;
       if (mappedInput.wasScreenTouchDown(tx, ty)) {
@@ -1016,7 +1159,7 @@ void WifiSelectionActivity::loop() {
     if (mappedInput.hasTouch()) {
       const Rect screen = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
       const auto height = renderer.getLineHeight(UI_10_FONT_ID);
-      const auto actions = promptActionLayout(screen, UITheme::getInstance().getMetrics(), height);
+      const auto actions = promptActionLayout(renderer, screen, UITheme::getInstance().getMetrics(), height, true);
       int tx = 0;
       int ty = 0;
       if (mappedInput.wasScreenTouchDown(tx, ty)) {
@@ -1080,6 +1223,14 @@ void WifiSelectionActivity::loop() {
   }
 
   if (state == WifiSelectionState::CONNECTED) {
+    if (UITheme::isInktea() && mappedInput.hasTouch()) {
+      const Rect screen = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+      const auto done = inkteaDoneLayout(renderer, screen, true).buttons[0];
+      if (mappedInput.wasTapInRect(done.x, done.y, done.width, done.height)) {
+        onComplete(true);
+        return;
+      }
+    }
     if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
       mappedInput.suppressNextBackRelease();
       onComplete(true);
@@ -1094,8 +1245,14 @@ void WifiSelectionActivity::loop() {
 
   // Handle connection failed state
   if (state == WifiSelectionState::CONNECTION_FAILED) {
+    bool doneTapped = false;
+    if (UITheme::isInktea() && mappedInput.hasTouch()) {
+      const Rect screen = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+      const auto done = inkteaDoneLayout(renderer, screen, false).buttons[0];
+      doneTapped = mappedInput.wasTapInRect(done.x, done.y, done.width, done.height);
+    }
     if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
-        mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+        mappedInput.wasReleased(MappedInputManager::Button::Confirm) || doneTapped) {
       // If we were auto-connecting or using a saved credential, offer to forget
       // the network
       if (autoConnecting || usedSavedPassword) {
@@ -1135,6 +1292,17 @@ void WifiSelectionActivity::loop() {
     if (mappedInput.wasPressed(MappedInputManager::Button::Right)) {
       startWifiScan();
       return;
+    }
+
+    if (UITheme::isInktea() && mappedInput.hasTouchHardware()) {
+      // The rescan glyph in the header (a 44 px or larger target).
+      const Rect screen = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+      const Rect rescan =
+          TouchHeaderBackButton::trailingTouchRect(TouchHeaderBackButton::headerRect(renderer, mappedInput, screen));
+      if (mappedInput.wasTapInRect(rescan.x, rescan.y, rescan.width, rescan.height)) {
+        startWifiScan();
+        return;
+      }
     }
 
     const bool leftPressed = mappedInput.wasPressed(MappedInputManager::Button::Left);
@@ -1222,15 +1390,34 @@ void WifiSelectionActivity::render(RenderLock&&) {
   char countStr[64];
   snprintf(countStr, sizeof(countStr), tr(STR_NETWORKS_FOUND), realNetworkCount);
   const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput, screen);
-  if (mappedInput.hasTouchHardware()) {
-    TouchHeaderBackButton::draw(renderer, uiTarget, header, tr(STR_WIFI_NETWORKS), false, 150, countStr);
+  const bool inktea = UITheme::isInktea() && mappedInput.hasTouchHardware();
+  if (inktea) {
+    // inktea: the rescan glyph trails the title; the count and MAC address share one line below it.
+    TouchHeaderBackButton::draw(renderer, uiTarget, header, tr(STR_WIFI_NETWORKS), false,
+                                TouchHeaderBackButton::TRAILING_ACTION_RESERVE);
+    TouchHeaderBackButton::drawTrailingIcon(renderer, header, icon_ik_refresh_24);
+    const std::string info = std::string(countStr) + " \xC2\xB7 " + cachedMacAddress;
+    const int infoY = TouchHeaderBackButton::contentTop(renderer, mappedInput, screen.y) +
+                      (metrics.tabBarHeight - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
+    const std::string shown = renderer.truncatedText(SMALL_FONT_ID, info.c_str(), screen.width - 32);
+    renderer.drawText(SMALL_FONT_ID, screen.x + 16, infoY, shown.c_str(), true);
   } else {
-    GUI.drawHeader(renderer, header, tr(STR_WIFI_NETWORKS), countStr);
+    if (mappedInput.hasTouchHardware()) {
+      TouchHeaderBackButton::draw(renderer, uiTarget, header, tr(STR_WIFI_NETWORKS), false, 150, countStr);
+    } else {
+      GUI.drawHeader(renderer, header, tr(STR_WIFI_NETWORKS), countStr);
+    }
+    GUI.drawSubHeader(renderer,
+                      Rect{screen.x, TouchHeaderBackButton::contentTop(renderer, mappedInput, screen.y), screen.width,
+                           metrics.tabBarHeight},
+                      cachedMacAddress.c_str());
   }
-  GUI.drawSubHeader(renderer,
-                    Rect{screen.x, TouchHeaderBackButton::contentTop(renderer, mappedInput, screen.y), screen.width,
-                         metrics.tabBarHeight},
-                    cachedMacAddress.c_str());
+
+  if (inktea && state != WifiSelectionState::NETWORK_LIST) {
+    renderInktea(screen);
+    renderer.displayBuffer(screenTransitionRefresh.modeFor(0));
+    return;
+  }
 
   switch (state) {
     case WifiSelectionState::AUTO_CONNECTING:
@@ -1299,6 +1486,15 @@ void WifiSelectionActivity::buildListScreen(UiApp::ScreenType& screen) {
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;
   props.valueInset = 8;  // air between the signal bars and the row edge
+  if (UITheme::isInktea()) {
+    // inktea: 56 px framed rows with a 24 px icon; the lock, check and signal bars are drawn over the right edge.
+    props.rowHeight = 56;
+    props.rowGap = 8;
+    props.iconSize = 24;
+    props.textGap = 12;
+    const auto body = screen.body();
+    sListGeo = {body.y, body.x + body.width - screen.theme().listInset - 14, props.rowHeight, props.rowGap};
+  }
   const auto rows = configureUiList(props, screen.theme(), screen.body());
   visibleRows = rows > 0 ? rows : 1;
   topIndex = scrollListBy(topIndex, 0, visibleRows, static_cast<int>(networks.size()));  // clamp to range
@@ -1317,9 +1513,43 @@ void WifiSelectionActivity::renderNetworkList(const Rect* screen, const ThemeMet
     UITheme::drawCenteredText(renderer, *screen, SMALL_FONT_ID, top + height + 10, tr(STR_PRESS_OK_SCAN));
   }
 
-  GUI.drawHelpText(renderer,
-                   Rect{screen->x, screen->y + screen->height - metrics->contentSidePadding - 15, screen->width, 20},
-                   tr(STR_NETWORK_LEGEND));
+  if (UITheme::isInktea() && mappedInput.hasTouchHardware()) {
+    // Lock and check glyphs on the rows, and a legend that shows the same glyphs.
+    for (int i = 0; i < visibleRows && topIndex + i < static_cast<int>(networks.size()); ++i) {
+      const auto& network = networks[static_cast<size_t>(topIndex + i)];
+      if (network.isHiddenPlaceholder) continue;
+      const int rowY = sListGeo.bodyY + i * (sListGeo.rowHeight + sListGeo.rowGap);
+      const int midY = rowY + sListGeo.rowHeight / 2;
+      int x = sListGeo.right - 20;
+      drawSignalBars(renderer, x, midY + 8, signalBars(network.rssi));
+      if (network.isEncrypted) {
+        x -= 32;
+        drawLucideIcon(renderer, icon_ik_encrypted_24, x, midY - 12);
+      }
+      if (network.hasSavedPassword) {
+        x -= 32;
+        drawLucideIcon(renderer, icon_ik_saved_24, x, midY - 12);
+      }
+    }
+    const int legendY = screen->y + screen->height - metrics->contentSidePadding - 15;
+    const int textY = legendY + (20 - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
+    int x = screen->x + 16;
+    drawLucideIcon(renderer, icon_ik_encrypted_24, x, legendY - 2);
+    x += 30;
+    renderer.drawText(SMALL_FONT_ID, x, textY, tr(STR_INKTEA_ENCRYPTED), true);
+    x += renderer.getTextWidth(SMALL_FONT_ID, tr(STR_INKTEA_ENCRYPTED)) + 16;
+    drawLucideIcon(renderer, icon_ik_saved_24, x, legendY - 2);
+    x += 30;
+    renderer.drawText(SMALL_FONT_ID, x, textY, tr(STR_INKTEA_SAVED), true);
+    x += renderer.getTextWidth(SMALL_FONT_ID, tr(STR_INKTEA_SAVED)) + 16;
+    const std::string hold = renderer.truncatedText(SMALL_FONT_ID, tr(STR_INKTEA_HOLD_TO_FORGET),
+                                                    std::max(0, screen->x + screen->width - 16 - x));
+    renderer.drawText(SMALL_FONT_ID, x, textY, hold.c_str(), true);
+  } else {
+    GUI.drawHelpText(renderer,
+                     Rect{screen->x, screen->y + screen->height - metrics->contentSidePadding - 15, screen->width, 20},
+                     tr(STR_NETWORK_LEGEND));
+  }
 
   const bool hasSavedPassword = !networks.empty() && networks[selectedNetworkIndex].hasSavedPassword;
   const char* forgetLabel = hasSavedPassword ? tr(STR_FORGET_BUTTON) : "";
@@ -1395,7 +1625,7 @@ void WifiSelectionActivity::renderSavePrompt(const Rect* screen, const ThemeMetr
   UITheme::drawCenteredText(renderer, *screen, UI_10_FONT_ID, top + 40, tr(STR_SAVE_PASSWORD));
 
   if (mappedInput.hasTouch()) {
-    const auto actions = promptActionLayout(*screen, *metrics, height);
+    const auto actions = promptActionLayout(renderer, *screen, *metrics, height, false);
     const char* labels[] = {tr(STR_YES), tr(STR_NO)};
     TouchActionButtons::draw(renderer, actions, labels, 0, savePromptSelection, UI_10_FONT_ID);
   } else {
@@ -1458,7 +1688,7 @@ void WifiSelectionActivity::renderForgetPrompt(const Rect* screen, const ThemeMe
 
   UITheme::drawCenteredText(renderer, *screen, UI_10_FONT_ID, top + 40, tr(STR_FORGET_AND_REMOVE));
 
-  const auto actions = promptActionLayout(*screen, *metrics, height);
+  const auto actions = promptActionLayout(renderer, *screen, *metrics, height, true);
   const char* actionLabels[] = {tr(STR_FORGET_BUTTON), tr(STR_CANCEL)};
   const int selectedVisualIndex = 1 - forgetPromptSelection;
   TouchActionButtons::draw(renderer, actions, actionLabels, 0, selectedVisualIndex, UI_10_FONT_ID);
@@ -1466,6 +1696,103 @@ void WifiSelectionActivity::renderForgetPrompt(const Rect* screen, const ThemeMe
   // Use centralized button hints
   const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_SELECT), tr(STR_DIR_LEFT),
                                             tr(STR_DIR_RIGHT));
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, useReaderButtonHints);
+}
+
+// inktea: scan, connect and prompt states as framed cards with the button hints of the legacy screens.
+void WifiSelectionActivity::renderInktea(const Rect& screen) {
+  InkteaCardSpec spec;
+  const char* buttons[2] = {nullptr, nullptr};
+  int primary = -1;
+  int selected = -1;
+  std::string network;
+  std::string hintLabels[4];
+  const bool back = !autoConnecting;
+  const char* hint1 = back ? tr(STR_BACK) : tr(STR_CANCEL);
+  const char* hint2 = back ? "" : tr(STR_SHOW_NETWORKS);
+  const char* hint3 = "";
+  const char* hint4 = "";
+  bool backArrow = back;
+  switch (state) {
+    case WifiSelectionState::SCANNING:
+      spec.title = autoConnecting ? tr(STR_FINDING_SAVED_WIFI) : tr(STR_SCANNING);
+      spec.titleBold = false;
+      break;
+    case WifiSelectionState::AUTO_CONNECTING:
+    case WifiSelectionState::CONNECTING:
+      spec.title = autoConnecting ? tr(STR_CONNECTING_SAVED_WIFI) : tr(STR_CONNECTING);
+      spec.titleBold = false;
+      network = std::string(tr(STR_TO_PREFIX)) + selectedSSID;
+      spec.line1 = network.c_str();
+      break;
+    case WifiSelectionState::CONNECTED:
+      spec.icon = &icon_ik_check_24;
+      spec.title = tr(STR_CONNECTED);
+      network = std::string(tr(STR_NETWORK_PREFIX)) + selectedSSID;
+      spec.line1 = network.c_str();
+      hintLabels[0] = std::string(tr(STR_IP_ADDRESS_PREFIX)) + connectedIP;
+      spec.line2 = hintLabels[0].c_str();
+      spec.buttons = 1;
+      buttons[0] = tr(STR_DONE);
+      primary = 0;
+      hint1 = "";
+      hint2 = tr(STR_DONE);
+      backArrow = false;
+      break;
+    case WifiSelectionState::SAVE_PROMPT:
+      spec.title = tr(STR_CONNECTED);
+      network = std::string(tr(STR_NETWORK_PREFIX)) + selectedSSID;
+      spec.line1 = network.c_str();
+      spec.line2 = tr(STR_SAVE_PASSWORD);
+      spec.buttons = 2;
+      buttons[0] = tr(STR_YES);
+      buttons[1] = tr(STR_NO);
+      primary = 0;
+      selected = savePromptSelection;
+      hint1 = tr(STR_CANCEL);
+      hint2 = tr(STR_SELECT);
+      hint3 = tr(STR_DIR_LEFT);
+      hint4 = tr(STR_DIR_RIGHT);
+      backArrow = false;
+      break;
+    case WifiSelectionState::CONNECTION_FAILED:
+      spec.icon = &icon_ik_problem_24;
+      spec.title = tr(STR_CONNECTION_FAILED);
+      spec.line1 = connectionError.c_str();
+      spec.buttons = 1;
+      buttons[0] = tr(STR_DONE);
+      primary = 0;
+      hint2 = tr(STR_DONE);
+      backArrow = true;
+      hint1 = tr(STR_BACK);
+      break;
+    case WifiSelectionState::FORGET_PROMPT:
+      spec.title = tr(STR_FORGET_NETWORK);
+      network = std::string(tr(STR_NETWORK_PREFIX)) + selectedSSID;
+      spec.line1 = network.c_str();
+      spec.message = tr(STR_FORGET_AND_REMOVE);
+      spec.buttons = 2;
+      buttons[0] = tr(STR_FORGET_BUTTON);
+      buttons[1] = tr(STR_CANCEL);
+      primary = 0;
+      selected = 1 - forgetPromptSelection;
+      hint1 = tr(STR_BACK);
+      hint2 = tr(STR_SELECT);
+      hint3 = tr(STR_DIR_LEFT);
+      hint4 = tr(STR_DIR_RIGHT);
+      backArrow = true;
+      break;
+    default:
+      return;
+  }
+  const bool prompt = state == WifiSelectionState::SAVE_PROMPT || state == WifiSelectionState::FORGET_PROMPT;
+  if (prompt) {
+    // The same layout the touch handler hits.
+    inkteaCard(renderer, screen, spec, true, buttons, primary, selected);
+  } else {
+    inkteaCard(renderer, screen, spec, true, buttons, primary, selected);
+  }
+  const auto labels = mappedInput.mapLabels(backArrow ? mappedInput.withBackArrow(hint1) : hint1, hint2, hint3, hint4);
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, useReaderButtonHints);
 }
 

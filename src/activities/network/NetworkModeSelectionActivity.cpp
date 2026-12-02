@@ -9,6 +9,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/inkteaIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readingStatsIcons.h"
 #include "components/icons/syncIcons.h"
@@ -65,6 +66,26 @@ bool entryVisible(const NetworkMode mode) {
       return ReadingSyncUpload::canSyncClippings();
     default:
       return true;
+  }
+}
+
+// inktea: the redesign's 24 px glyph for each row (a cloud for everything that syncs).
+const freeink::Icon* inkteaIconFor(const NetworkMode mode) {
+  switch (mode) {
+    case NetworkMode::OPDS_BROWSER:
+      return &icon_ik_opds_browser_24;
+    case NetworkMode::JOIN_NETWORK:
+      return &icon_ik_wi_fi_24;
+    case NetworkMode::CONNECT_CALIBRE:
+      return &icon_ik_calibre_wireless_24;
+    case NetworkMode::CREATE_HOTSPOT:
+      return &icon_ik_create_hotspot_24;
+    case NetworkMode::USB_DRIVE:
+      return &icon_ik_usb_drive_24;
+    case NetworkMode::NEARBY_BOOK_RECEIVE:
+      return &icon_ik_receive_file_24;
+    default:
+      return &icon_ik_sync_24;
   }
 }
 
@@ -237,7 +258,9 @@ void NetworkModeSelectionActivity::buildListScreen(UiApp::ScreenType& screen) {
     fui::ListItem item;
     item.label = I18N.get(entry.label);
     item.subtitle = I18N.get(entry.description);
-    if (entry.mode == NetworkMode::USB_DRIVE) {
+    if (UITheme::isInktea()) {
+      item.icon = fui::bitmapFromIcon(*inkteaIconFor(entry.mode));
+    } else if (entry.mode == NetworkMode::USB_DRIVE) {
       item.icon = fui::bitmapFromIcon(icon_usb_32);
     } else if (entry.mode == NetworkMode::NEARBY_BOOK_RECEIVE) {
       item.icon = fui::bitmapFromIcon(icon_chevrons_left_right_ellipsis_32);
@@ -270,6 +293,15 @@ void NetworkModeSelectionActivity::buildListScreen(UiApp::ScreenType& screen) {
   // The normal 10px row gap plus this extra 10px separates each section
   // heading from the group above it by about 20px.
   props.sectionGap = 10;
+  if (UITheme::isInktea()) {
+    // inktea: 72 px two-line rows with 24 px icons; section headings are plain 17 px text over a rule.
+    props.rowHeight = 72;
+    props.rowGap = 8;
+    props.iconSize = 24;
+    props.textGap = 12;
+    props.subtitleText.maxLines = 1;
+    props.headerText = screen.theme().smallText;
+  }
   const auto rows = configureUiList(props, screen.theme(), screen.body(), UiListRowType::WithSubtitle);
   visibleRows = rows > 0 ? rows : 1;
   listNav.selected = buttonSelectionActive ? listIndexForMenuIndex(selectedIndex) : -1;
