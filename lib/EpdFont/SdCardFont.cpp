@@ -12,6 +12,7 @@
 #include <Utf8.h>
 
 #include <algorithm>
+#include <atomic>
 #include <climits>
 #include <cstring>
 #include <memory>
@@ -70,6 +71,39 @@ bool inspectContentGlyphs(HalFile& file, const uint32_t offset, const uint32_t c
     i += batch;
   }
   return true;
+}
+
+// Result of the whole-file glyph scan above. A content-size font is reloaded every time a dictionary or
+// other font swap hands the reader its family back, and the scan reads every glyph record of every style
+// (megabytes for a CJK-capable family) only to find the largest bitmap. The answer cannot change while the
+// file does not, so remember it. Each slot packs a 32-bit key (path, size, header/TOC hash and write time)
+// with the result in one atomic word, so a reader on another task can never see a torn entry.
+constexpr uint8_t GLYPH_SCAN_SLOTS = 8;
+std::atomic<uint64_t> glyphScanCache[GLYPH_SCAN_SLOTS];
+std::atomic<uint8_t> glyphScanNext{0};
+
+uint32_t glyphScanKey(const char* path, const uint32_t fileSize, const uint32_t tocHash, const uint32_t writeTime) {
+  uint32_t key = fnv1a::hash(path, strlen(path));
+  key = fnv1a::hash(&fileSize, sizeof(fileSize), key);
+  key = fnv1a::hash(&tocHash, sizeof(tocHash), key);
+  return fnv1a::hash(&writeTime, sizeof(writeTime), key);
+}
+
+// Slots hold (key << 32) | (1 << 16) | bitmapBytes; zero is empty.
+bool findGlyphScan(const uint32_t key, uint16_t& bitmapBytes) {
+  for (const auto& slot : glyphScanCache) {
+    const uint64_t value = slot.load(std::memory_order_relaxed);
+    if ((value >> 16) == ((uint64_t(key) << 16) | 1)) {
+      bitmapBytes = static_cast<uint16_t>(value);
+      return true;
+    }
+  }
+  return false;
+}
+
+void rememberGlyphScan(const uint32_t key, const uint16_t bitmapBytes) {
+  const uint8_t slot = glyphScanNext.fetch_add(1, std::memory_order_relaxed) % GLYPH_SCAN_SLOTS;
+  glyphScanCache[slot].store((uint64_t(key) << 32) | (1u << 16) | bitmapBytes, std::memory_order_relaxed);
 }
 
 // Allocation-free description of the compact interval table for one style.
@@ -988,6 +1022,10 @@ bool SdCardFont::load(const char* path, const size_t residentLimit, const size_t
     }
     ContentIntervals tables[MAX_STYLES]{};
     uint8_t tableCount = 0;
+    const uint32_t scanKey = glyphScanKey(path, fileSize_, hash, file.modificationTime());
+    uint16_t scannedBitmapBytes = 0;
+    const bool glyphsAlreadyScanned = findGlyphScan(scanKey, scannedBitmapBytes);
+    if (glyphsAlreadyScanned) contentBitmapBytes_ = scannedBitmapBytes;
     for (const auto& s : styles_) {
       if (!s.present) continue;
       tables[tableCount] = {s.intervalsFileOffset, s.header.intervalCount, s.header.glyphCount};
@@ -1004,12 +1042,14 @@ bool SdCardFont::load(const char* path, const size_t residentLimit, const size_t
         freeAll();
         return false;
       }
-      if (!inspectContentGlyphs(file, s.glyphsFileOffset, s.header.glyphCount, contentBitmapBytes_)) {
+      if (!glyphsAlreadyScanned &&
+          !inspectContentGlyphs(file, s.glyphsFileOffset, s.header.glyphCount, contentBitmapBytes_)) {
         file.close();
         freeAll();
         return false;
       }
     }
+    if (!glyphsAlreadyScanned) rememberGlyphScan(scanKey, contentBitmapBytes_);
     if (contentBitmapBytes_ > residentLimit - residentBytes) {
       LOG_DBG("SDCF", "Content size exceeds %zu-byte resident budget", residentLimit);
       file.close();
