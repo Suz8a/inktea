@@ -52,6 +52,11 @@ First inktea release: CrossInk with Matcha Reader's Japanese reading and diction
 
 ### Fixed
 
+- Turning **Furigana** off in vertical Japanese books now really hides the readings, and gives the columns their full width. While a layout change is being prepared, the old page keeps its previous furigana size instead of drawing crowded.
+- Vertical Japanese books no longer run out of internal memory on the X4 Pro. Before, a chapter could leave the reader with almost none, which cut pages after one column, left half-empty pages, dropped text or lost the chapter after a Furigana change. Page counts are now stable.
+- Closing an English or Spanish dictionary pop-up that uses another Dictionary Font now takes about a fifth of a second instead of seconds, because the reading font is no longer scanned again from the SD card.
+- inktea theme: option pop-ups mark the current value with a check and no longer leave a heavy frame on the item you tapped. On touch screens, rows and cards show no focus frame until a physical button is pressed.
+- inktea theme: opening Home with the **Initial** default cover is about 0.4 s faster.
 - Clear the DNS cache safely when Wi-Fi addresses change to prevent a possible crash.
 - Preserve the original line breaks and indentation in EPUB preformatted text, such as shaped poems.
 - Stay in the selected chapter when following EPUB Contents links, including links to positions within a chapter.
