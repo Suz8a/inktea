@@ -146,6 +146,7 @@ struct ChapterBuilder {
   int depth = 0;
   int excludedDepth = -1;
   std::vector<RubyRun> runs;
+  bool keepRuby = true;  // false while furigana are hidden: readings are parsed but not kept
   uint32_t visibleOffset = 0;
   uint32_t paragraphs = 0;
 
@@ -172,7 +173,7 @@ struct ChapterBuilder {
     substituteVerticalForms(base, positions);
     if (base.empty()) return;
     RubyRun run;
-    run.rubyText = normalizeWhitespace(ruby);
+    if (keepRuby) run.rubyText = normalizeWhitespace(ruby);
     run.style = currentStyle();
     run.visibleTextOffset = visibleOffset;
     visibleOffset += static_cast<uint32_t>(utf8Count(base));
@@ -341,7 +342,7 @@ struct ChapterBuilder {
       if (!self->rubyBase.empty()) {
         self->pushRun(self->rubyBase, self->rtText);
         self->rubyBase.clear();
-      } else if (!self->runs.empty() && !self->runs.back().rubyText.empty()) {
+      } else if (self->keepRuby && !self->runs.empty() && !self->runs.back().rubyText.empty()) {
         // A second <rt> for the same base (<ruby>漢字<rt>かん</rt><rt>じ</rt></ruby>).
         self->runs.back().rubyText += normalizeWhitespace(self->rtText);
       }
@@ -495,6 +496,7 @@ bool VerticalChapter::build(const std::shared_ptr<Epub>& epub, const int spineIn
     return false;
   }
   builder.parser = parser;
+  builder.keepRuby = options.furiganaShown;
   XML_SetUserData(parser, &builder);
   XML_SetElementHandler(parser, &ChapterBuilder::startElement, &ChapterBuilder::endElement);
   XML_SetCharacterDataHandler(parser, &ChapterBuilder::characterData);
