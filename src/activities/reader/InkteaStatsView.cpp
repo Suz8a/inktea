@@ -9,6 +9,7 @@
 
 #include "BookStatsView.h"
 #include "MappedInputManager.h"
+#include "components/ButtonFocus.h"
 #include "components/CompactHeader.h"
 #include "components/HeaderDate.h"
 #include "components/TouchHeaderBackButton.h"
@@ -923,7 +924,7 @@ void render(GfxRenderer& renderer, const MappedInputManager* mappedInput, const 
         } else if (s.sub == pageCount(m, s) - 1) {
           librarySummary(c, y, *m.insights);
         } else {
-          libraryList(c, y, *m.insights, s, !touch);
+          libraryList(c, y, *m.insights, s, ButtonFocus::shown());
         }
         break;
       default:

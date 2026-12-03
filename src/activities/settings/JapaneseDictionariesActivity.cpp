@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "MappedInputManager.h"
+#include "components/ButtonFocus.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -181,7 +182,7 @@ void JapaneseDictionariesActivity::renderInktea(const std::vector<JapaneseDictio
   for (size_t i = 0; i < items.size(); ++i) {
     const auto& item = items[i];
     const int rowY = listTop_ + static_cast<int>(i) * rowHeight_;
-    const bool selected = static_cast<int>(i) == selected_ && !mappedInput.hasTouch();
+    const bool selected = static_cast<int>(i) == selected_ && ButtonFocus::shown();
     renderer.drawRoundedRect(side, rowY, width - 2 * side, kRow, selected ? 3 : 1, 12, true);
     drawLucideIcon(renderer, item.enabled ? icon_ik_switch_on : icon_ik_switch_off, side + 12,
                    rowY + (kRow - icon_ik_switch_on.h) / 2);

@@ -16,6 +16,7 @@
 
 #include "components/TouchRegistry.h"
 #endif
+#include "components/ButtonFocus.h"
 #include "components/UITheme.h"
 #ifdef SIMULATOR
 #include "simulator/SimulatorHomeKeyInput.h"
@@ -126,6 +127,13 @@ void MappedInputManager::setMenuMode(const bool enabled) {
 
 void MappedInputManager::update() const {
   gpio.update();
+#if CROSSINK_APP_CAP_TOUCH
+  if (gpio.wasTouchActivity()) ButtonFocus::noteTouch();
+#endif
+  for (const auto button : {HalGPIO::BTN_BACK, HalGPIO::BTN_CONFIRM, HalGPIO::BTN_LEFT, HalGPIO::BTN_RIGHT,
+                            HalGPIO::BTN_UP, HalGPIO::BTN_DOWN}) {
+    if (gpio.wasPressed(button)) ButtonFocus::noteButton();
+  }
   expireReleaseSuppressions();
   for (const auto button : {HalGPIO::BTN_BACK, HalGPIO::BTN_CONFIRM, HalGPIO::BTN_LEFT, HalGPIO::BTN_RIGHT}) {
     if (!gpio.isPressed(button) && !gpio.wasReleased(button)) suppressedFrontReleases &= ~(1u << button);
@@ -1269,6 +1277,7 @@ bool MappedInputManager::isFrontButtonPressed(const uint8_t buttonIndex) const {
 #ifdef SIMULATOR
 void MappedInputManager::simulatorInjectPress(Button button) {
   const size_t idx = buttonIndex(button);
+  if (button != Button::Power) ButtonFocus::noteButton();
   simulatorPressed[idx] = true;
   simulatorReleased[idx] = false;
   simulatorHeld[idx] = true;
@@ -1304,6 +1313,7 @@ void MappedInputManager::simulatorClearInputFrame() {
 
 #if CROSSINK_APP_CAP_TOUCH
 void MappedInputManager::simulatorInjectTouchDown(const int x, const int y) {
+  ButtonFocus::noteTouch();
   simulatorTouch.pressed = true;
   simulatorTouch.pressedThisFrame = true;
   simulatorTouch.releasedThisFrame = false;

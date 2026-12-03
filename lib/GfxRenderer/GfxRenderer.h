@@ -581,6 +581,11 @@ class GfxRenderer {
   int getRenderAdvanceX(int fontId, const char* text, EpdFontFamily::Style style) const;
   bool getGlyphMetrics(int fontId, uint32_t cp, EpdFontFamily::Style style, int* left, int* width, int* top,
                        int* height) const;
+  // One glyph enlarged until its ink fills maxInkWidth x maxInkHeight (proportions kept), with its ink box
+  // centred on (centerX, centerY). Smooth edges (smoothing ~0.5 keeps thin strokes, ~0.8 rounds bold shapes); false
+  // when the glyph has no bitmap.
+  bool drawGlyphSmoothCentered(int fontId, uint32_t cp, EpdFontFamily::Style style, int centerX, int centerY,
+                               int maxInkWidth, int maxInkHeight, float smoothing, bool black = true) const;
   // The y offset from drawText()'s y to the baseline it draws `text` on.
   int textBaselineOffset(int fontId, const char* text, EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
   // Rotated 90 degrees counter-clockwise: the baseline runs down the screen at x, starting at y.

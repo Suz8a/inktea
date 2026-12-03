@@ -65,6 +65,8 @@ class HomeActivity final : public Activity {
   // Cached cover pixels already include Dark Mode's image-polarity correction.
   // They must be redrawn rather than reused when the output polarity changes.
   bool coverBufferInverted = false;
+  // Home Cover mode and style the buffer was drawn with (inktea); a change redraws the artwork.
+  uint8_t coverBufferKey = 0;
   // Home can be entered while Back is still held (e.g. leaving Settings with
   // Back): ignore that stale release until a fresh press is seen here.
   bool backPressSeen = false;

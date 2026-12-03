@@ -139,6 +139,10 @@ class OptionPopup {
   void setDividerAfterOption(const int index) { dividerAfterOption = index; }
   void setSelectionArrow(const bool enabled) { selectionArrow = enabled; }
 
+  // Value pickers call this right after show() so a theme that marks the current value (inktea: a check at the
+  // row's right edge) can tell it from an action menu, whose initial index is only a cursor start.
+  void markCurrentOption() { currentOptionIndex = selectedIndex; }
+
   // Informational rows keep their normal appearance without dismissing the popup.
   void setInertOptionIndex(const int index) { inertOptionIndex = index; }
 
@@ -286,6 +290,7 @@ class OptionPopup {
         selectedIndex = firstEnabledIndex(next, -1);
       }
       followSelection(visibleCount, count);
+      focusShown = true;
       layoutValid = false;
       requestUpdate();
     };
@@ -301,6 +306,7 @@ class OptionPopup {
         selectedIndex = firstEnabledIndex(next, 1);
       }
       followSelection(visibleCount, count);
+      focusShown = true;
       layoutValid = false;
       requestUpdate();
     };
@@ -349,7 +355,8 @@ class OptionPopup {
     const auto& note = selectedNote();
     GUI.drawOptionPopup(renderer, title.c_str(), labels(), selectedIndex, confirmationMode, tr(STR_CANCEL),
                         tr(STR_SAVE), footerFocused, primaryOptionIndex, note.boldLabel, note.body,
-                        renderLayout.firstOptionIndex, note.secondBoldLabel, note.secondBody);
+                        renderLayout.firstOptionIndex, note.secondBoldLabel, note.secondBody, currentOptionIndex,
+                        focusShown);
     const int visibleIndex = dividerAfterOption - renderLayout.firstOptionIndex;
     if (visibleIndex >= 0 && visibleIndex + 1 < static_cast<int>(renderLayout.options.size())) {
       const auto& row = renderLayout.options[visibleIndex];
@@ -535,6 +542,10 @@ class OptionPopup {
   }
   std::vector<bool> disabledOptions;
   int selectedIndex = 0;
+  // Option holding the current value (-1: not a value picker) and whether the button cursor is drawn: touch devices
+  // show none until a button moves it, so a tap leaves no lingering highlight.
+  int currentOptionIndex = -1;
+  bool focusShown = true;
   mutable int firstOptionIndex = -1;
   int touchDownOptionIndex = -1;
   TouchTarget touchDownTarget = TouchTarget::None;
@@ -559,6 +570,8 @@ class OptionPopup {
 
   void activate(int currentIndex) {
     inertOptionIndex = -1;
+    currentOptionIndex = -1;
+    focusShown = !gpio.hasTouch() || confirmationMode;
     optionNotes.clear();
     layoutValid = false;
     firstOptionIndex = -1;

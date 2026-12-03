@@ -296,6 +296,8 @@ class SettingsActivity final : public Activity {
   // renderer before this activity enters, so retain the requested layout.
   GfxRenderer::Orientation entryOrientation;
   bool showSettingSelection = true;
+  // inktea: a tap picks a row without a cursor, so draw no row selection until a button moves it again.
+  bool touchRowSelectionHidden = false;
   bool ttfRenderingChanged = false;
   SettingAction activeSubmenu = SettingAction::None;
   SettingAction parentSubmenu = SettingAction::None;

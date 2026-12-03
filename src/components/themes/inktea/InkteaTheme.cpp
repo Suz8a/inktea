@@ -22,10 +22,12 @@
 #include "activities/reader/DailyReadingStats.h"
 #include "activities/reader/GlobalReadingStats.h"
 #include "activities/reader/ReadingStatsUtils.h"
+#include "components/ButtonFocus.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/inkteaIcons.h"
+#include "components/themes/inktea/InkteaDefaultCover.h"
 #include "fontIds.h"
 
 namespace {
@@ -61,6 +63,8 @@ const SettingIconEntry kSettingIcons[] = {
     {StrId::STR_READER_DARK_MODE, &icon_ik_dark_mode_24},
     {StrId::STR_UI_THEME, &icon_ik_ui_theme_24},
     {StrId::STR_UI_SCALE, &icon_ik_ui_scale_24},
+    {StrId::STR_INKTEA_HOME_COVER, &icon_ik_home_cover_24},
+    {StrId::STR_INKTEA_DEFAULT_COVER_STYLE, &icon_ik_default_cover_style_24},
     {StrId::STR_SLEEP_COVER_MODE, &icon_ik_cover_mode_24},
     {StrId::STR_SLEEP_COVER_FILTER, &icon_ik_cover_filter_24},
     // Reader
@@ -269,6 +273,7 @@ void InkteaTheme::adjustUiTokens(freeink::ui::ThemeTokens& tokens) const {
   row.active = row.selected;
   row.disabled = outlined(1, 12);
   row.disabled.foreground = fui::Paint::dither(fui::Color::LightGray);
+  if (!ButtonFocus::shown()) row.selected = row.focused = row.active = row.normal;
   tokens.listRow = row;
   tokens.listSelectionStyle = fui::SelectionStyle::InvertFill;  // the explicit row styles above decide the look
 
@@ -281,6 +286,7 @@ void InkteaTheme::adjustUiTokens(freeink::ui::ThemeTokens& tokens) const {
   button.active = button.selected;
   button.disabled = outlined(1, 16);
   button.disabled.foreground = fui::Paint::dither(fui::Color::LightGray);
+  if (!ButtonFocus::shown()) button.selected = button.focused = button.active = button.normal;
   tokens.button = button;
 
   // Pop-ups and sheets: white card, 2 px frame, radius 18.
@@ -450,7 +456,7 @@ void InkteaTheme::drawRecentBookCover(GfxRenderer& renderer, const Rect rect,
   (void)currentChapterTitle;
   const Rect card{rect.x + kHomeSide, rect.y, rect.width - 2 * kHomeSide, kCardHeight};
   const bool hasBook = !recentBooks.empty();
-  const bool selected = selectorIndex == 0;
+  const bool selected = selectorIndex == 0 && ButtonFocus::shown();
   const int frame = selected ? 3 : 1;
 
   if (!hasBook) {
@@ -476,7 +482,12 @@ void InkteaTheme::drawRecentBookCover(GfxRenderer& renderer, const Rect rect,
     // The artwork is drawn once and kept in the cover buffer; everything else is redrawn each time.
     if (!coverRendered) {
       bool hasCover = false;
-      if (!book.coverBmpPath.empty()) {
+      if (inkteaHomeCoverKey() != 0) {
+        // Home Cover = Default Cover: drawn in code, the book's thumbnail is never read.
+        drawInkteaDefaultCover(renderer, boxX, boxY, SETTINGS.homeCoverStyle, book.title.c_str(), book.author.c_str());
+        gCoverWidth = kCoverW;
+        hasCover = true;
+      } else if (!book.coverBmpPath.empty()) {
         const std::string coverBmpPath = UITheme::getCoverThumbPath(book.coverBmpPath, kCoverH);
         HalFile file;
         if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
@@ -599,7 +610,8 @@ void InkteaTheme::drawButtonMenu(GfxRenderer& renderer, const Rect rect, const i
     const Rect tile{rect.x + kHomeSide, rect.y + (i - pageStart) * (rowH + gap), tileW, rowH};
     TouchRegistry::getInstance().add(buttonMenuTouchTarget(tile, rect, i == buttonCount - 1, gap), i,
                                      TouchRegistry::Item);
-    renderer.drawRoundedRect(tile.x, tile.y, tile.width, tile.height, selectedIndex == i ? 3 : 1, kRowRadius, true);
+    renderer.drawRoundedRect(tile.x, tile.y, tile.width, tile.height,
+                             selectedIndex == i && ButtonFocus::shown() ? 3 : 1, kRowRadius, true);
 
     int textX = tile.x + 16;
     if (rowIcon != nullptr) {

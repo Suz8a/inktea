@@ -8,6 +8,7 @@
 #include <string>
 
 #include "MappedInputManager.h"
+#include "components/ButtonFocus.h"
 #include "components/CompactHeader.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
@@ -519,7 +520,7 @@ void render(GfxRenderer& renderer, const MappedInputManager* mappedInput, const 
     renderer.drawLine(canvas.x, y + kTabH, canvas.x + canvas.width, y + kTabH, true);
     y += kTabH + kGap;
     if (state.tab == BOOKS) {
-      books(canvas, y, bottom, data, state, targets, !touch);
+      books(canvas, y, bottom, data, state, targets, ButtonFocus::shown());
     } else if (state.tab == JAPANESE) {
       japanese(canvas, y, data);
     } else {

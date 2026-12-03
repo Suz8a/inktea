@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "MappedInputManager.h"
+#include "components/ButtonFocus.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
@@ -81,11 +82,12 @@ struct ConfigKey {
   uint8_t uiTheme = UINT8_MAX;
   uint8_t uiScale = UINT8_MAX;
   bool hasTouch = false;
+  bool focusShown = true;
   int16_t bodyLineHeight = -1;
 
   bool operator==(const ConfigKey& other) const {
     return uiTheme == other.uiTheme && uiScale == other.uiScale && hasTouch == other.hasTouch &&
-           bodyLineHeight == other.bodyLineHeight;
+           focusShown == other.focusShown && bodyLineHeight == other.bodyLineHeight;
   }
 };
 
@@ -108,7 +110,7 @@ inline ConfigKey& lastConfig() {
 template <size_t MaxInteractions, size_t MaxHandlers>
 inline void applySharedUiTheme(freeink::ui::FreeInkApp<MaxInteractions, MaxHandlers>& app,
                                const freeink::ui::GfxRendererTarget& target) {
-  const UiAppThemeDetail::ConfigKey config{SETTINGS.uiTheme, SETTINGS.uiScale, gpio.hasTouch(),
+  const UiAppThemeDetail::ConfigKey config{SETTINGS.uiTheme, SETTINGS.uiScale, gpio.hasTouch(), ButtonFocus::shown(),
                                            target.lineHeight(freeink::ui::GfxRendererTarget::FONT_BODY)};
   auto& published = UiAppThemeDetail::publishedTokens();
   const auto current = published.load(std::memory_order_acquire);

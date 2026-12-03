@@ -24,3 +24,5 @@ saved: 56
 book: 56
 connection_failed: 56
 search: 56
+# Home cover (default cover styles)
+cover_drop: 56

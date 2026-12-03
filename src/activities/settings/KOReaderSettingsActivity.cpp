@@ -209,6 +209,7 @@ void KOReaderSettingsActivity::handleSelection() {
                          KOREADER_STORE.setServerType(static_cast<KOReaderServerType>(selected));
                          KOREADER_STORE.saveToFile();
                        });
+      optionPopup.markCurrentOption();
       requestUpdate();
       break;
     case ROW_CUSTOM_HEADER_1:

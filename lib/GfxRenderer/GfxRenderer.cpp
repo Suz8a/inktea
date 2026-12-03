@@ -4332,6 +4332,86 @@ bool GfxRenderer::getGlyphMetrics(const int fontId, const uint32_t cp, const Epd
   return true;
 }
 
+bool GfxRenderer::drawGlyphSmoothCentered(const int fontId, const uint32_t cp, const EpdFontFamily::Style style,
+                                          const int centerX, const int centerY, const int maxInkWidth,
+                                          const int maxInkHeight, const float smoothing, const bool black) const {
+#if CROSSINK_SCALABLE_FONTS
+  ScalableFontAccess access;
+#endif
+  const auto fontIt = fontMap.find(fontId);
+  if (fontIt == fontMap.end()) return false;
+  EpdGlyph decoded;
+  const auto data =
+      fontIt->second.getGlyphData(decoded, cp, static_cast<EpdFontFamily::Style>(style & EpdFontFamily::BOLD_ITALIC));
+  if (!data.glyph || !data.fontData || data.glyph->width == 0 || data.glyph->height == 0) return false;
+  const uint8_t* bitmap = getGlyphBitmap(data);
+  if (!bitmap) return false;
+  const int srcW = data.glyph->width;
+  const int srcH = data.glyph->height;
+  const bool is2Bit = data.fontData->is2Bit;
+  // Fit the ink box inside maxInkWidth x maxInkHeight, keeping its proportions.
+  int dstW = maxInkWidth;
+  int dstH = std::max(1, srcH * dstW / srcW);
+  if (dstH > maxInkHeight) {
+    dstH = maxInkHeight;
+    dstW = std::max(1, srcW * dstH / srcH);
+  }
+  const int originX = centerX - dstW / 2;
+  const int originY = centerY - dstH / 2;
+  // Source coverage 0..3. Each enlarged pixel takes a Gaussian-weighted average of the source pixels around it
+  // (sigma = smoothing, in source pixels), and is ink where that average reaches half. A pixel-repeat enlargement
+  // leaves stair-steps; the average rounds them off and evens out the 4-level anti-aliasing of the source.
+  const auto coverage = [&](const int sx, const int sy) -> float {
+    if (sx < 0 || sy < 0 || sx >= srcW || sy >= srcH) return 0.0f;
+    const int pos = sy * srcW + sx;
+    return static_cast<float>(is2Bit ? (bitmap[pos >> 2] >> ((3 - (pos & 3)) * 2)) & 0x3
+                                     : (((bitmap[pos >> 3] >> (7 - (pos & 7))) & 1) ? 3 : 0));
+  };
+  const float kInvTwoSigma2 = 1.0f / (2 * smoothing * smoothing);
+  // The Gaussian is separable (exp(-(ex^2+ey^2)k) = exp(-ex^2 k) * exp(-ey^2 k)), so the 5 horizontal weights of each
+  // output column are computed once, instead of 25 exp() calls per output pixel (about 400 ms for a 95 x 91 glyph).
+  constexpr int kTaps = 5;
+  std::vector<float> columnWeights;
+  columnWeights.reserve(static_cast<size_t>(dstW) * (kTaps + 1));
+  for (int dx = 0; dx < dstW; ++dx) {
+    const float fx = (dx + 0.5f) * srcW / dstW - 0.5f;
+    const int cx = static_cast<int>(std::lround(fx));
+    float total = 0.0f;
+    for (int k = 0; k < kTaps; ++k) {
+      const float ex = (cx - 2 + k) - fx;
+      const float w = std::exp(-ex * ex * kInvTwoSigma2);
+      columnWeights.push_back(w);
+      total += w;
+    }
+    columnWeights.push_back(total);
+  }
+  for (int dy = 0; dy < dstH; ++dy) {
+    const float fy = (dy + 0.5f) * srcH / dstH - 0.5f;
+    const int cy = static_cast<int>(std::lround(fy));
+    float rowWeights[kTaps];
+    float rowTotal = 0.0f;
+    for (int k = 0; k < kTaps; ++k) {
+      const float ey = (cy - 2 + k) - fy;
+      rowWeights[k] = std::exp(-ey * ey * kInvTwoSigma2);
+      rowTotal += rowWeights[k];
+    }
+    for (int dx = 0; dx < dstW; ++dx) {
+      const float fx = (dx + 0.5f) * srcW / dstW - 0.5f;
+      const int cx = static_cast<int>(std::lround(fx));
+      const float* wx = &columnWeights[static_cast<size_t>(dx) * (kTaps + 1)];
+      float sum = 0.0f;
+      for (int ky = 0; ky < kTaps; ++ky) {
+        float rowSum = 0.0f;
+        for (int kx = 0; kx < kTaps; ++kx) rowSum += coverage(cx - 2 + kx, cy - 2 + ky) * wx[kx];
+        sum += rowSum * rowWeights[ky];
+      }
+      if (sum >= 1.45f * wx[kTaps] * rowTotal)
+        draw2BitFontPixel(*this, renderMode, originX + dx, originY + dy, 3, black);
+    }
+  }
+  return true;
+}
+
 int GfxRenderer::textBaselineOffset(const int fontId, const char* /*text*/, const EpdFontFamily::Style /*style*/) const {
   return getFontAscenderSize(fontId);
 }

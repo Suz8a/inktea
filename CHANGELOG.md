@@ -32,6 +32,7 @@ First inktea release: CrossInk with Matcha Reader's Japanese reading and diction
 ### Added
 
 - **inktea theme** (Settings > Display > UI Theme): a new look built on Lyra, with outlined rounded cards and rows, icon rows, dot switches and no large black areas, made for e-ink. It redesigns Home (a framed book card with progress and "Xh Ym left"), Settings (row icons, and Reader settings with their own Japanese page), Library and Files, the Reading Stats tabs (Book, Habits, Totals, Library, Japanese) with date editing, the reader menu (underline tabs, a Japanese tab for Japanese books, One-Pass Text Smoothing), the Japanese lookup panel, Wi-Fi, transfer and Nearby screens, keyboards, empty-list screens, notices and the sleep wallpapers (inktea logo, framed cover, dashboard and reading stats, light only). The other themes are unchanged.
+- **Home Cover** (inktea theme, Settings > Display): show a default cover on Home instead of the book's own. **Default Cover Style** picks Plain, Title, Initial, Spine, Pattern or Page; each is drawn on the device, so no cover file is read. Library, the sleep screen and the reader keep real covers.
 - Show the configured book or chapter time remaining beside book progress in the reader drawer and button menu.
 - Support ten new Indic scripts when you using a compatible font. (CrossPoint #3787).
 - Show a Delete button when viewing a clipping (#936).

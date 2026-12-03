@@ -31,6 +31,7 @@
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
+#include "components/UiAppHelpers.h"
 #include "fontIds.h"
 
 // Internal constants
@@ -1156,7 +1157,8 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
                                 const bool showConfirmationFooter, const char* cancelLabel, const char* saveLabel,
                                 const bool saveFocused, const int primaryOptionIndex, const char* noteLabel,
                                 const char* noteBody, const int firstOptionIndex, const char* secondNoteLabel,
-                                const char* secondNoteBody) const {
+                                const char* secondNoteBody, const int currentOptionIndex,
+                                const bool focusVisible) const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const int pageWidth = safe.width;
@@ -1366,8 +1368,8 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
       const auto sideBySide =
           TouchActionButtons::horizontal(Rect{itemRectX, y, itemRectW, listHeight}, 2, rowHeight, itemSpacing);
       const char* ordered[] = {labels[1], labels[0]};
-      TouchActionButtons::drawFramed(renderer, sideBySide, ordered, 1, saveFocused ? -1 : 1 - selectedVisualIndex,
-                                     optionFontId);
+      TouchActionButtons::drawFramed(renderer, sideBySide, ordered, 1,
+                                     saveFocused || !focusVisible ? -1 : 1 - selectedVisualIndex, optionFontId);
     } else {
       TouchActionButtons::draw(renderer, actionLayout, labels, 0, saveFocused ? -1 : selectedVisualIndex, optionFontId);
     }
@@ -1382,7 +1384,12 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
       const char* labelText = options[optionIndex];
 
       if (metrics.optionPopupFramed) {
-        renderer.drawRoundedRect(itemRectX, itemY, itemRectW, rowHeight, selected ? 3 : 1, 12, true);
+        // Only the button cursor gets the heavy frame; the current value is marked by a check at the right.
+        renderer.drawRoundedRect(itemRectX, itemY, itemRectW, rowHeight, selected && focusVisible ? 3 : 1, 12, true);
+        if (optionIndex == currentOptionIndex) {
+          const auto& check = icon_ik_check_24;
+          drawLucideIcon(renderer, check, itemRectX + itemRectW - 16 - check.w, itemY + (rowHeight - check.h) / 2);
+        }
       } else if (metrics.optionPopupDrawAllRows || selected) {
         Color rowColor;
         if (selected) {
