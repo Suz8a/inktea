@@ -1,33 +1,6 @@
-## [2.1.1] - 2026-11-30
+## [2.2.0] - 2026-12-03
 
-First inktea release: CrossInk with Matcha Reader's Japanese reading and dictionary lookup, for the Xteink X4 Pro.
-
-### Added
-
-- Read Japanese books in vertical columns (tategaki) with furigana, using Matcha Reader's vertical layout engine. **Settings > Reader > Vertical Japanese** opens right-to-left Japanese books vertically by default (Always and Never are also available); **Furigana** and **Furigana Size** control the readings. X4 Pro.
-- Tap a word once to look it up (**Settings > Controls > Tap Word to Look Up**). Japanese books use Matcha's Yomitan-converted dictionaries in `/dictionaries/jp/` (vocabulary, names, grammar, kanji) with conjugations undone; other languages, such as English and Spanish, use CrossInk's StarDict dictionaries. Taps between words and swipes still turn pages.
-- Japanese lookup panel: one tab per dictionary (swipe left or right to change tab), a close button, and a bookmark button beside the word that saves it (hold Confirm on button boards).
-- **Japanese Study Words** (reader menu and Settings > Reader): saved words with their sentence and book, and **Export for Anki**, which writes `Japanese Study Words.txt` to the card. English and Spanish lookups are unchanged.
-- Highlight text in vertical Japanese books: long-press a character, tap where the passage ends, then **Highlight** or **Look Up**. Highlights show in both vertical and horizontal reading. Percentage, bookmark and highlight jumps now work within a vertical chapter.
-- **Reading Insights** in Reading Stats has Overview, Books and Japanese tabs and a page per book: streaks, time by language, per-book progress, daily time and likely finish, series and authors, Japanese characters per hour, lookups and study words. Needs a clock. Layout ideas come from the KOReader Reading Insights plugin.
-- Fix reading time, sessions and pages not being counted while reading vertically.
-- Japanese lookup: the looked-up word is marked on the page while the panel is open, and "Looking up…" / "Loading dictionary…" messages show while the panel is being prepared.
-- Japanese lookup in horizontal books can finish a word that continues on the next page, as vertical books already did.
-- Japanese lookup panel: switching dictionary tabs is faster, and instant when going back to a tab. A short or slow sideways slide now changes tab instead of looking up the word under the finger or doing nothing.
-- **Text Anti-Aliasing** now also applies to vertical Japanese pages. Turn it off for faster page turns with one screen update. Furigana changes very little, to keep its thin strokes readable.
-- `tools/dict_convert/convert_jmdict.py` converts Yomitan dictionaries to the device format. See [Japanese reading and tap lookup](docs/japanese-reading.md).
-
-### Changed
-
-- The boot screen and the default sleep screen show the inktea logo (an ink drop with a tea leaf) in place of CrossInk's.
-- The update check and the release notes link use inktea's releases (`Suz8a/inktea`) instead of CrossInk's.
-
-### Fixed
-
-- Remove the grain left on the page background by anti-aliased text on the X4 Pro. Smoothed pages turn with the ordinary fast update and then get the gray step, without the whole-screen settle update; **Settings > Reader > Font Options > One-Pass Text Smoothing** brings back the single update.
-- Keep the reading font after closing a dictionary lookup that used a different Dictionary Font. The reading font could fail to reload while the UI Fallback Font was open, leaving the page blank or badly spaced until the reader slept and woke.
-
-## [Unreleased]
+The inktea theme, a Home cover option, and fixes for vertical Japanese reading and dictionary pop-ups, for the Xteink X4 Pro.
 
 ### Added
 
@@ -71,6 +44,35 @@ First inktea release: CrossInk with Matcha Reader's Japanese reading and diction
 - Use font filenames to pick the correct styles when scalable SD fonts have incorrect style metadata (adapted from CrossPoint #4325).
 - Fix Protected Content activation with legacy-encrypted certificates or when Show Hidden Files is off (#976).
 - Finish browser plugin downloads even when the server ignores requests to resume a partial file (CrossPoint #4576).
+
+## [2.1.1] - 2026-11-30
+
+First inktea release: CrossInk with Matcha Reader's Japanese reading and dictionary lookup, for the Xteink X4 Pro.
+
+### Added
+
+- Read Japanese books in vertical columns (tategaki) with furigana, using Matcha Reader's vertical layout engine. **Settings > Reader > Vertical Japanese** opens right-to-left Japanese books vertically by default (Always and Never are also available); **Furigana** and **Furigana Size** control the readings. X4 Pro.
+- Tap a word once to look it up (**Settings > Controls > Tap Word to Look Up**). Japanese books use Matcha's Yomitan-converted dictionaries in `/dictionaries/jp/` (vocabulary, names, grammar, kanji) with conjugations undone; other languages, such as English and Spanish, use CrossInk's StarDict dictionaries. Taps between words and swipes still turn pages.
+- Japanese lookup panel: one tab per dictionary (swipe left or right to change tab), a close button, and a bookmark button beside the word that saves it (hold Confirm on button boards).
+- **Japanese Study Words** (reader menu and Settings > Reader): saved words with their sentence and book, and **Export for Anki**, which writes `Japanese Study Words.txt` to the card. English and Spanish lookups are unchanged.
+- Highlight text in vertical Japanese books: long-press a character, tap where the passage ends, then **Highlight** or **Look Up**. Highlights show in both vertical and horizontal reading. Percentage, bookmark and highlight jumps now work within a vertical chapter.
+- **Reading Insights** in Reading Stats has Overview, Books and Japanese tabs and a page per book: streaks, time by language, per-book progress, daily time and likely finish, series and authors, Japanese characters per hour, lookups and study words. Needs a clock. Layout ideas come from the KOReader Reading Insights plugin.
+- Fix reading time, sessions and pages not being counted while reading vertically.
+- Japanese lookup: the looked-up word is marked on the page while the panel is open, and "Looking up…" / "Loading dictionary…" messages show while the panel is being prepared.
+- Japanese lookup in horizontal books can finish a word that continues on the next page, as vertical books already did.
+- Japanese lookup panel: switching dictionary tabs is faster, and instant when going back to a tab. A short or slow sideways slide now changes tab instead of looking up the word under the finger or doing nothing.
+- **Text Anti-Aliasing** now also applies to vertical Japanese pages. Turn it off for faster page turns with one screen update. Furigana changes very little, to keep its thin strokes readable.
+- `tools/dict_convert/convert_jmdict.py` converts Yomitan dictionaries to the device format. See [Japanese reading and tap lookup](docs/japanese-reading.md).
+
+### Changed
+
+- The boot screen and the default sleep screen show the inktea logo (an ink drop with a tea leaf) in place of CrossInk's.
+- The update check and the release notes link use inktea's releases (`Suz8a/inktea`) instead of CrossInk's.
+
+### Fixed
+
+- Remove the grain left on the page background by anti-aliased text on the X4 Pro. Smoothed pages turn with the ordinary fast update and then get the gray step, without the whole-screen settle update; **Settings > Reader > Font Options > One-Pass Text Smoothing** brings back the single update.
+- Keep the reading font after closing a dictionary lookup that used a different Dictionary Font. The reading font could fail to reload while the UI Fallback Font was open, leaving the page blank or badly spaced until the reader slept and woke.
 
 ## [v2.0.0] - 2026-11-24
 
