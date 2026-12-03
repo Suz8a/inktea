@@ -263,7 +263,7 @@ struct VerticalParsedText::LayoutCursor {
   bool pageVectorCanTakeMore() const {
     if (page.glyphs.size() + PAGE_GLYPH_HEADROOM <= page.glyphs.capacity()) return true;
     const size_t growBytes = (page.glyphs.capacity() + PAGE_GLYPH_HEADROOM) * sizeof(VerticalGlyph);
-    return ESP.getMaxAllocHeap() >= growBytes;
+    return vertical_batch::largestBlockFor(growBytes) >= growBytes;
   }
 
   void reservePageGlyphs(VerticalPage& p) const {
@@ -1725,7 +1725,7 @@ struct VerticalParsedText::LayoutCursor {
     // The previous page's last glyph is still the last one placed.
     const int nextTop = lastCellTop + geom.rowPitchPx;
     const bool prevColumnHasRoom = !prevPage.glyphs.empty() && cellsFitFrom(nextTop) >= 1;
-    if (prevColumnHasRoom && (hasHeadroom || ESP.getMaxAllocHeap() >= MIN_FREE_HEAP_FOR_RESERVE)) {
+    if (prevColumnHasRoom && (hasHeadroom || heapCanAfford(0, MIN_FREE_HEAP_FOR_RESERVE))) {
       const VerticalGlyph& prev = prevPage.glyphs.back();
       VerticalGlyph g;
       g.codepoint = pc.codepoint;

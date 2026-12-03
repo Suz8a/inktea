@@ -2,6 +2,7 @@
 
 #if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
 #include <esp_heap_caps.h>
+#include <sdkconfig.h>
 
 #include <cstdint>
 
@@ -25,6 +26,16 @@ HalMemory::PsramBuffer HalMemory::allocatePsram(size_t bytes) {
   // handle releases this block through the matching heap API.
   return PsramBuffer(static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
 }
+
+#if CONFIG_SPIRAM_USE_MALLOC
+HalMemory::PreferPsramScope::PreferPsramScope() { heap_caps_malloc_extmem_enable(0); }
+HalMemory::PreferPsramScope::~PreferPsramScope() {
+  heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+}
+#else
+HalMemory::PreferPsramScope::PreferPsramScope() = default;
+HalMemory::PreferPsramScope::~PreferPsramScope() = default;
+#endif
 #else
 #include <cstdlib>
 
@@ -34,4 +45,6 @@ HalMemory::HeapStats HalMemory::getInternalHeap() { return {0, 0, 0, 0}; }
 HalMemory::HeapStats HalMemory::getPsramHeap() { return {0, 0, 0, 0}; }
 void HalMemory::PsramDeleter::operator()(uint8_t* buffer) const { std::free(buffer); }
 HalMemory::PsramBuffer HalMemory::allocatePsram(size_t) { return PsramBuffer(nullptr); }
+HalMemory::PreferPsramScope::PreferPsramScope() = default;
+HalMemory::PreferPsramScope::~PreferPsramScope() = default;
 #endif
