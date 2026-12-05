@@ -44,3 +44,10 @@ Refer to https://freeink.org/llms.txt for guidance.
 
 - POSIX TZ signs are inverted from ISO 8601 in `TimeStore::applyTimezone()`: `"UTC-1"` means UTC+1.
 - `LyraTheme::drawHeader()` does not call `BaseTheme::drawHeader()`, so header changes in the base theme must be duplicated in Lyra if needed.
+
+## inktea Fork Gotchas
+
+- On ESP32-S3, `malloc` serves blocks of 4096 B or less from internal heap first (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096`). Thousands of small blocks (vertical chapter pages, ruby strings) can exhaust internal heap while PSRAM is free; use `HalMemory::PreferPsramScope` and `largestBlockFor()` for such data.
+- The redesign is a separate theme, `src/components/themes/inktea/` (a Lyra subclass, `uiTheme` 8). Legacy themes must stay pixel-identical: check with `dev-tools/inktea-shots.sh` and `inktea-compare.sh` (parent folder). Simulator shots with Japanese titles need `INKTEA_FALLBACK=1`, or the UI Fallback Font is missing and titles show as diamonds.
+- On touch devices a focus frame may only appear after a physical button press (`src/components/ButtonFocus.h`); a tap that opens something should not trigger an extra highlight refresh.
+- X4 Pro refresh costs (device logs): fast 0.49 s, full 1.36 s, gray pass 0.21 s, one-pass text smoothing 0.36 s. Do not add a refresh per interaction without measuring.
