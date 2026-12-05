@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- Closing an English or Spanish dictionary pop-up whose Dictionary Font differs from the reading font brings the page back in about 1 s instead of 3 s on an AtkinsonHyperlegibleJP reading font. Reloading the two smaller reading sizes no longer rereads each style's character table from the SD card in small pieces. The same saving shortens the first load of such a font when a book opens.
+
 ## [2.2.0] - 2026-12-03
 
 The inktea theme, a Home cover option, and fixes for vertical Japanese reading and dictionary pop-ups, for the Xteink X4 Pro.

@@ -112,26 +112,11 @@ struct ContentIntervals {
   uint32_t count = 0;
   uint32_t glyphs = 0;
   uint16_t bmpCount = 0;
+  // Two independent hashes of the records read while validating, to tell identical tables apart
+  // without reading either again (the same style of font usually shares one table across weights).
+  uint32_t hashA = fnv1a::OFFSET_BASIS;
+  uint32_t hashB = 0x9E3779B9u;
 };
-
-bool sameContentIntervals(HalFile& file, const ContentIntervals& a, const ContentIntervals& b, bool& same) {
-  same = false;
-  if (a.count != b.count) return true;
-  // Two 96-byte batches compare on-disk records exactly, without opening a
-  // second reader or allocating the tables that admission is trying to budget.
-  EpdUnicodeInterval left[8], right[8];
-  for (uint32_t i = 0; i < a.count; i += 8) {
-    const size_t bytes = std::min<uint32_t>(8, a.count - i) * sizeof(EpdUnicodeInterval);
-    if (!file.seekSet(a.offset + i * sizeof(EpdUnicodeInterval)) || file.read(left, bytes) != int(bytes) ||
-        !file.seekSet(b.offset + i * sizeof(EpdUnicodeInterval)) || file.read(right, bytes) != int(bytes)) {
-      LOG_ERR("SDCF", "Cannot compare content-size intervals");
-      return false;
-    }
-    if (memcmp(left, right, bytes) != 0) return true;
-  }
-  same = true;
-  return true;
-}
 
 bool inspectContentIntervals(HalFile& file, ContentIntervals* tables, const uint8_t index, size_t& bytes) {
   auto& table = tables[index];
@@ -149,14 +134,17 @@ bool inspectContentIntervals(HalFile& file, ContentIntervals* tables, const uint
       LOG_ERR("SDCF", "Invalid content-size interval");
       return false;
     }
+    table.hashA = fnv1a::hash(&iv, sizeof(iv), table.hashA);
+    table.hashB = fnv1a::hash(&iv, sizeof(iv), table.hashB);
     if (i == table.bmpCount && iv.last <= UINT16_MAX && iv.offset <= UINT16_MAX) ++table.bmpCount;
     expected += iv.last - iv.first + 1;
     previous = iv.last;
   }
+  // Comparing records on disk meant jumping between two tables every few records, rereading each SD
+  // sector many times (about 0.6 s per content size for a CJK family). A false match only lowers the
+  // size estimate: the load below still checks every record before it shares a table.
   for (uint8_t i = 0; i < index; ++i) {
-    bool same = false;
-    if (!sameContentIntervals(file, table, tables[i], same)) return false;
-    if (same) {
+    if (tables[i].count == table.count && tables[i].hashA == table.hashA && tables[i].hashB == table.hashB) {
       bytes = 0;
       return true;
     }
