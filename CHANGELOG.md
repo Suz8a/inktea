@@ -1,8 +1,61 @@
 ## [Unreleased]
 
+### Added
+
+- Add optional Sync on Sleep for EPUB progress, plus bookmarks, clippings, reading sessions, and device-wide reading time on compatible servers (CrossPoint #4531).
+- Prepare EPUBs while plugged in and asleep, starting with the current or last-opened EPUB and then the selected folder and its subfolders. Unplugging keeps the pages already prepared. Choose **Prepare Books While Charging** in System settings.
+- On touch devices, press and hold a book cover on Home to open its book menu in any theme.
+- Schedule Dark Mode to turn on and off automatically. Manual changes last until the next scheduled time (idea by irrg in CrossPoint #4317).
+- Add new option to save a book's font and layout options as the global default.
+
+### Changed
+
+- Paragraph Alignment in EPUBs applies to prose while keeping the book's alignment for headings, captions, images, and styled verse (inspired by CrossPoint #4682).
+- Keep reading data and EPUB caches in their existing `/.crosspoint` folders across firmware updates.
+
 ### Fixed
 
 - Closing an English or Spanish dictionary pop-up whose Dictionary Font differs from the reading font brings the page back in about 1 s instead of 3 s on an AtkinsonHyperlegibleJP reading font. Reloading the two smaller reading sizes no longer rereads each style's character table from the SD card in small pieces. The same saving shortens the first load of such a font when a book opens.
+- Keep SD firmware recovery available even when the card can be read but CrossInk cannot write its settings folder.
+- Check firmware updates against the reader's chip and verify the written firmware before switching to it.
+- Keep the previous crash report if saving the new report fails.
+- Show the cause in crash reports when the exception registers identify it but the panic message is missing.
+- Keep the reading percentage visible on Lyra Carousel Home when there is not enough room below the progress bar (#993).
+- Match CrossPoint’s web plugin host, downloads and catalog lists so companion apps can start Protected Content jobs.
+- Skip unnecessary Cover Grid loading for EPUBs without covers when they return to Recents.
+- Exit USB Drive mode on BOOX Picco when the cable is unplugged after a transfer (#990).
+- Keep EPUB images in grayscale with their original tones in Dark Mode on X4 Pro.
+- **Sync Book** and **Sync Reading Stats** sync manually finished books without creating a reading position. CrossPoint Sync gets the saved finish date, or today if it was missing, and the title when **Send Document Metadata** is on. **Sync Book** also syncs clippings without a saved position (#982).
+- Keep EPUB body text closer to the selected SD font size and preserve in-book size changes on X3 and X4 when the menu preview is unavailable.
+- Keep soft hyphens invisible in EPUB chapter titles, including in books that are already indexed (CrossPoint #4659).
+- On devices that support scalable fonts, prepare EPUB text in the direction you are paging, including backward (CrossPoint #4661).
+- Charging preparation refreshes replaced EPUBs, skips writes for prepared books, and leaves space on the SD card. Sync on Sleep runs first, and the Indexing label clears when preparation ends.
+- Display EPUB covers and chapter illustrations at the intended size and proportions when they use page-relative sizing.
+- Install plugins from the published Plugin Hub catalog after upgrading.
+- Keep per-book dictionaries and footnote return positions during charging preparation.
+- Preserve Home reading percentages and interrupted bookmark moves when importing legacy reading data.
+- Sync a replacement bookmark after reaching the 128-entry sync limit.
+- Translate the finished-book sync confirmation and the errors shown when reading statistics or a footnote return position cannot be saved.
+- Skip the Loading popup on EPUB opens and when other cached books open quickly, including from Home or after sleep (#995).
+- Keep EPUB publisher fonts by default when using **Optimize & Upload** on devices that support them. You can still choose **Remove Embedded Fonts** (inspired by CrossPoint #4666).
+- Preserve EPUB image proportions when both width and height are set, including chapter headers (#996).
+- Fix startup reboot loops caused by unsafe firmware builds. Builds now fail if the flash driver cannot safely copy data while the flash cache is off.
+- Give HTTPS OPDS catalog browsing more room for TLS on X3 and X4, and only load linked search metadata when you search (#992).
+- Improve stroke consistency in small Inter menu text.
+- Keep smoothed EPUB text from fading when chapter indexing finishes on UC8179 and UC8279 X4 Pro and X4 Classic displays. The final count appears on the next page redraw.
+- Keep reading time and other statistics visible on narrow screens by sizing text to fit and using compact, localized minute abbreviations.
+- Correct letter spacing in generated fonts when the same pair matches more than one spacing rule (CrossPoint #3795, #4691).
+- Keep spaces visible after EPUB words with positive kerning in SD-card fonts (CrossPoint #4553).
+- Reopen EPUBs directly to a saved page in Incremental mode and keep rebuilt pages after a layout change, even if you leave before the chapter finishes indexing.
+- Use less memory to open and refresh the Font Downloads catalog, especially on X3 and X4 (adapted from CrossPoint #4695).
+- Limit plugin network requests before sleep, including failed requests and sign-in retries, so remaining events can wait for the next connection (CrossPoint #3908).
+- Reject incomplete USB serial screenshots instead of saving corrupted images (CrossPoint #4635). Save X3 captures at the correct 528 × 792 resolution.
+- Fall back to a regular upload when an HTTPS proxy prevents File Transfer from opening a WebSocket (CrossPoint #4684).
+- **Optimize & Upload** can repair common malformed EPUB markup that stops a book from indexing (CrossPoint #4686).
+- Avoid re-indexing an EPUB chapter after a dictionary lookup when the reader font sizes can be restored (#1001).
+- Keep automatically generated clippings and crash reports out of Library, Recents, and next-book suggestions. They’re still available in Browse Files (adapted from CrossPoint #4471).
+- Reduce EPUB reading memory pressure from large stylesheets and SD fonts on X3 and X4.
+- Keep EPUB line breaks from adding paragraph spacing in poems and other text. Intentional blank lines and stanza gaps are preserved.
 
 ## [2.2.0] - 2026-12-03
 

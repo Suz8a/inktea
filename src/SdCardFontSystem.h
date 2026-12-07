@@ -120,6 +120,10 @@ class SdCardFontSystem {
   // Restore the saved reader font after a dictionary lookup and return its ID.
   int restoreReaderFont(GfxRenderer& renderer);
 
+  // Once the word picker is gone, retry a partial bitmap restore if it no
+  // longer matches the open chapter's layout. The normal heap limits still apply.
+  void retryReaderBitmapLayout(GfxRenderer& renderer, int layoutFontId);
+
  private:
 #if CROSSINK_SCALABLE_FONTS
   // Loads the reading font, freeing the UI Fallback Font for a second try if the font engine's
@@ -152,6 +156,7 @@ class SdCardFontSystem {
   void refreshIfDirty() { ensureRegistry(); }
 
  private:
+  int restoreReaderFont(GfxRenderer& renderer, bool retryContentSizes);
   void persistSettingsChange() const;
 
   SdCardFontRegistry registry_;
