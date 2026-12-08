@@ -557,10 +557,10 @@ void totals(const Canvas& c, int y, const Model& m, const bool allDevices) {
 
 void libraryList(const Canvas& c, int y, const InsightsData& data, const State& state, const bool buttons) {
   const int rowH = 8 + c.lg + c.sm + 2 + 14 + c.sm + 8;
-  const int total = std::min<int>(InsightsData::MAX_BOOKS, static_cast<int>(data.books.size()));
+  const int total = static_cast<int>(data.reading.size());
   const int first = state.sub * kRowsPerPage;
   for (int i = 0; i < kRowsPerPage && first + i < total; ++i) {
-    const auto& book = data.books[first + i];
+    const auto& book = data.books[data.reading[first + i]];
     TouchRegistry::getInstance().add(Rect(c.x, y, c.w, rowH), kRowBase + i, TouchRegistry::Item);
     c.r.drawRoundedRect(c.x, y, c.w, rowH, buttons && state.selected == i ? 3 : 1, kRadius, true);
     const int inner = c.w - 2 * kPad;
@@ -816,7 +816,7 @@ int pageCount(const Model& m, const State& s) {
       return m.hasAllDevices ? 2 : 1;
     case LIBRARY: {
       if (!m.insights || m.insights->books.empty()) return 1;
-      const int total = std::min<int>(InsightsData::MAX_BOOKS, static_cast<int>(m.insights->books.size()));
+      const int total = static_cast<int>(m.insights->reading.size());
       return (total + kRowsPerPage - 1) / kRowsPerPage + 1;
     }
     default:

@@ -2321,8 +2321,9 @@ void EpubReaderActivity::initializeCompletionPromptTrigger() {
 }
 
 bool EpubReaderActivity::isAtOrPastCompletionTrigger() const {
-  const int totalPages = section ? section->estimatedTotalPages() : 0;
-  if (!epub || !section || totalPages == 0 || completionTriggerSpineIndex < 0) {
+  // Vertical books lay out a VerticalChapter instead of a Section.
+  const int totalPages = verticalChapter ? verticalChapter->pageCount() : section ? section->estimatedTotalPages() : 0;
+  if (!epub || totalPages == 0 || completionTriggerSpineIndex < 0) {
     return false;
   }
 
@@ -2333,14 +2334,18 @@ bool EpubReaderActivity::isAtOrPastCompletionTrigger() const {
     return false;
   }
 
-  const float chapterProgress = static_cast<float>(section->currentPage) / static_cast<float>(totalPages);
+  const int page = verticalChapter ? verticalChapter->currentPage : section->currentPage;
+  const float chapterProgress = static_cast<float>(page) / static_cast<float>(totalPages);
   return chapterProgress >= completionTriggerSpineProgress;
 }
 
 bool EpubReaderActivity::shouldQueueCompletionPromptOnChapterExit() const {
   if (completionPromptShown || completionPromptQueued || stats.isCompleted || activeFootnotePreview ||
-      !pendingFootnotePreviewAnchor.empty() || !completionTriggerCrossed || !epub || !section ||
-      section->pageCount == 0 || completionTriggerSpineIndex < 0 || section->isBuilding() || section->isPartial()) {
+      !pendingFootnotePreviewAnchor.empty() || !completionTriggerCrossed || !epub ||
+      completionTriggerSpineIndex < 0) {
+    return false;
+  }
+  if (!verticalChapter && (!section || section->pageCount == 0 || section->isBuilding() || section->isPartial())) {
     return false;
   }
 
@@ -2348,6 +2353,7 @@ bool EpubReaderActivity::shouldQueueCompletionPromptOnChapterExit() const {
     return false;
   }
 
+  if (verticalChapter) return verticalChapter->currentPage + 1 >= verticalChapter->pageCount();
   return section->currentPage >= section->pageCount - 1;
 }
 
@@ -10349,6 +10355,7 @@ void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marg
       lastVerticalSavedPage = verticalChapter->currentPage;
     }
   }
+  queueCompletionPromptIfNeeded();
 }
 
 // Shows the black-and-white page in the framebuffer, then adds the gray edge pixels, with the
@@ -10481,6 +10488,10 @@ void EpubReaderActivity::turnVerticalPage(const bool forward) {
   if (forward) {
     if (verticalChapter->currentPage + 1 < verticalChapter->pageCount()) {
       verticalChapter->currentPage++;
+    } else if (shouldQueueCompletionPromptOnChapterExit()) {
+      completionPromptQueued = true;
+      requestUpdate();
+      return;
     } else {
       currentSpineIndex++;
       nextPageNumber = 0;

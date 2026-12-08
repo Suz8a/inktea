@@ -13,6 +13,8 @@
 
 ### Fixed
 
+- The Library tab of the inktea statistics lists only the books you are still reading: finished books, and books that were moved or deleted, no longer appear.
+- Vertical Japanese books now offer "Mark as Finished?" near the end, as horizontal books do.
 - Closing an English or Spanish dictionary pop-up whose Dictionary Font differs from the reading font brings the page back in about 1 s instead of 3 s on an AtkinsonHyperlegibleJP reading font. Reloading the two smaller reading sizes no longer rereads each style's character table from the SD card in small pieces. The same saving shortens the first load of such a font when a book opens.
 - Keep SD firmware recovery available even when the card can be read but CrossInk cannot write its settings folder.
 - Check firmware updates against the reader's chip and verify the written firmware before switching to it.

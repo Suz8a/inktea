@@ -1,6 +1,7 @@
 #include "InsightsData.h"
 
 #include <Epub.h>
+#include <HalStorage.h>
 #include <Logging.h>
 
 #include <algorithm>
@@ -115,5 +116,14 @@ void loadInsightsData(const GlobalReadingStats& local, InsightsData& out) {
     const std::string cachePath = Epub::resolveCachePathForFilePath(row.info.path, "/.crosspoint");
     row.stats = BookReadingStats::load(cachePath);
     row.percent = RecentBookProgress::loadCachedEpubPercent(RecentBook{row.info.path});
+  }
+  static_assert(InsightsData::MAX_BOOKS <= UINT8_MAX, "reading holds uint8_t indices");
+  out.reading.clear();
+  out.reading.reserve(out.books.size());
+  for (size_t i = 0; i < out.books.size(); ++i) {
+    const auto& row = out.books[i];
+    // A moved or deleted book (including one moved to /Read/) is no longer being read.
+    if (row.stats.isCompleted || row.percent >= 99.0f || !Storage.exists(row.info.path.c_str())) continue;
+    out.reading.push_back(static_cast<uint8_t>(i));
   }
 }
