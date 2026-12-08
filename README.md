@@ -14,13 +14,17 @@ and messages still say CrossInk.
 **[Download the latest release](https://github.com/Suz8a/inktea/releases/latest)** and see
 [Install](#install).
 
-| Vertical Japanese with furigana | Tap a word to look it up | Home, inktea theme | Reading habits |
-| :-: | :-: | :-: | :-: |
-| <img src="docs/images/inktea/vertical-reading.png" alt="Vertical Japanese with furigana" width="200"> | <img src="docs/images/inktea/japanese-lookup.png" alt="Tap a word to look it up" width="200"> | <img src="docs/images/inktea/home.png" alt="Home, inktea theme" width="200"> | <img src="docs/images/inktea/reading-stats.png" alt="Reading habits" width="200"> |
+**One tap on a word opens its definition**, with no pressing and holding or selecting first:
 
-| English and other horizontal books | The same tap, with StarDict |
+| 1. Tap 名前 | 2. It opens | 1. Tap “book” | 2. It opens |
+| :-: | :-: | :-: | :-: |
+| <img src="docs/images/inktea/tap-japanese.png" alt="A tap marked on the word 名前 in a vertical Japanese page" width="200"> | <img src="docs/images/inktea/japanese-lookup.png" alt="The Japanese dictionary pop-up for 名前" width="200"> | <img src="docs/images/inktea/tap-english.png" alt="A tap marked on the word book in an English page" width="200"> | <img src="docs/images/inktea/english-lookup.png" alt="The dictionary pop-up for book" width="200"> |
+
+The orange circles show where the finger taps; they are not drawn on the reader.
+
+| Home, inktea theme | Reading habits |
 | :-: | :-: |
-| <img src="docs/images/inktea/english-reading.png" alt="English and other horizontal books" width="200"> | <img src="docs/images/inktea/english-lookup.png" alt="The same tap, with StarDict" width="200"> |
+| <img src="docs/images/inktea/home.png" alt="Home screen in the inktea theme" width="200"> | <img src="docs/images/inktea/reading-stats.png" alt="Reading statistics, Habits tab" width="200"> |
 
 Simulator captures with sample reading data; a real e-ink screen looks a little different. The text
 comes from the openings of Natsume Soseki's *I Am a Cat* and Lewis Carroll's *Alice's Adventures
