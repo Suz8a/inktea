@@ -18,14 +18,35 @@ and messages still say CrossInk.
 | :-: | :-: | :-: | :-: |
 | <img src="docs/images/inktea/vertical-reading.png" alt="Vertical Japanese with furigana" width="200"> | <img src="docs/images/inktea/japanese-lookup.png" alt="Tap a word to look it up" width="200"> | <img src="docs/images/inktea/home.png" alt="Home, inktea theme" width="200"> | <img src="docs/images/inktea/reading-stats.png" alt="Reading habits" width="200"> |
 
+| English and other horizontal books | The same tap, with StarDict |
+| :-: | :-: |
+| <img src="docs/images/inktea/english-reading.png" alt="English and other horizontal books" width="200"> | <img src="docs/images/inktea/english-lookup.png" alt="The same tap, with StarDict" width="200"> |
+
 Simulator captures with sample reading data; a real e-ink screen looks a little different. The text
-is the opening of Natsume Soseki's *I Am a Cat* (public domain). The dictionary entry is from
+comes from the openings of Natsume Soseki's *I Am a Cat* and Lewis Carroll's *Alice's Adventures
+in Wonderland* (both public domain). The English definition is from a small test dictionary.
+The Japanese dictionary entry is from
 [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html), © Electronic Dictionary Research and
 Development Group, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with an example
 sentence from [Tatoeba](https://tatoeba.org) ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)).
 Dictionaries are not included with inktea.
 
 ## What inktea adds
+
+### For any language
+
+These apply to English, Spanish and other horizontal books as well as Japanese.
+
+- **One tap to look up a word**, with your StarDict dictionaries. CrossInk looks words up by pressing
+  and holding; that still works.
+- **Title Size** (**Settings > Reader > Font Options**): show chapter titles as the book asks, at
+  your text size or smaller. It does not change vertical pages.
+- **Less background grain:** anti-aliased pages turn with the normal fast update followed by the
+  gray step. **Settings > Reader > Font Options > One-Pass Text Smoothing** restores the single
+  update.
+- Closing a dictionary pop-up that uses a different font from the book is faster.
+- Faster waking when a UI Fallback Font is selected.
+- The inktea theme and redesigned statistics, described below.
 
 ### inktea theme
 
@@ -50,7 +71,7 @@ Pick it in **Settings > Display > UI Theme**. The other themes are unchanged.
 
 ### Tap a word to look it up
 
-- One tap on a word opens its definition. Page turns by tap and swipe still work between words.
+- Page turns by tap and swipe still work between words.
 - In Japanese books the word stays highlighted while the panel is open, a word that continues on the
   next page is looked up whole, and a short message shows while the panel is being prepared.
 - **Japanese:** a panel in the style of Yomitan-based readers, with conjugations undone, readings,
@@ -60,7 +81,7 @@ Pick it in **Settings > Display > UI Theme**. The other themes are unchanged.
 - Grammar dictionaries you provide in Yomitan format.
 - Choose which Japanese dictionaries appear and in what order.
 - Dictionary font setting, with a fallback font for missing characters.
-- **English, Spanish and other languages:** the same tap opens CrossInk's StarDict lookup.
+- **English, Spanish and other languages:** the same tap opens CrossInk's StarDict pop-up.
 
 ### Study words
 
@@ -79,14 +100,8 @@ Pick it in **Settings > Display > UI Theme**. The other themes are unchanged.
 
 ## Other changes
 
-- **Title Size** (**Settings > Reader > Font Options**): show chapter titles as the book asks, at
-  your text size or smaller. It does not change vertical pages.
-- Faster waking when a UI Fallback Font is selected.
 - The statistics Library tab lists only books you are still reading, and vertical books offer to be
   marked as finished.
-- **Less background grain:** anti-aliased pages turn with the normal fast update followed by the
-  gray step. **Settings > Reader > Font Options > One-Pass Text Smoothing** restores the single
-  update.
 - Reading time, sessions and pages are counted in vertical books.
 - The reading font is kept after a lookup that uses a different dictionary font.
 - Vertical text keeps its spacing after lookups and setting changes.
