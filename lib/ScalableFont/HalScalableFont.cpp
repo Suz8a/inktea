@@ -683,7 +683,10 @@ bool HalScalableFont::openFile(const char* path, size_t remainingBytes,
 
   // Keep a single SD handle per face. Reader loads hash the full file to detect
   // replacement without keeping its bytes in PSRAM. Temporary dictionary loads
-  // need no persistent layout identity and skip that scan.
+  // need no persistent layout identity and skip that scan. The UI fallback
+  // (filename) font opens at every boot and can be several MiB, so it takes its
+  // identity from the first block (the sfnt table directory, which carries every
+  // table's checksum and length) plus the file size.
   // Read in eight-sector batches: the old 256-byte stack buffer made a typical
   // four-face family perform tens of thousands of locked SD reads at startup.
   auto chunk = makeAlignedByteBufferNoThrow(StreamBufferBytes, Pool);
@@ -710,7 +713,11 @@ bool HalScalableFont::openFile(const char* path, size_t remainingBytes,
     }
   }
   uint32_t contentHash = 0;
-  if (mode != FileMode::Temporary) {
+  const bool fullScan = mode != FileMode::Temporary && mode != FileMode::Filename;
+  const size_t headerBytes = mode == FileMode::Filename ? std::min(size, StreamBufferBytes) : 0;
+  // Without a full scan, read only the header and what the prefix cache keeps.
+  const size_t scanBytes = fullScan ? size : std::max(headerBytes, streamPrefixSize_);
+  if (scanBytes > 0) {
     FontByteDigest digest(renderingRevision());
     if (!file.seekSet(0)) {
       LOG_ERR("TTF", "Cannot rewind streamed font: %s", path);
@@ -723,8 +730,8 @@ bool HalScalableFont::openFile(const char* path, size_t remainingBytes,
     const bool watchdogWatchesThisTask = esp_task_wdt_status(nullptr) == ESP_OK;
     uint32_t lastYieldMs = millis();
 #endif
-    for (size_t offset = 0; offset < size;) {
-      const size_t count = std::min(StreamBufferBytes, size - offset);
+    for (size_t offset = 0; offset < scanBytes;) {
+      const size_t count = std::min(StreamBufferBytes, scanBytes - offset);
       const int got = file.read(chunk.get(), count);
       if (got < 0 || size_t(got) != count) {
         LOG_ERR("TTF", "Short streamed font read: %s at %u (%d/%u bytes)", path, unsigned(offset), got,
@@ -732,7 +739,7 @@ bool HalScalableFont::openFile(const char* path, size_t remainingBytes,
         file.close();
         return false;
       }
-      digest.add(chunk.get(), count);
+      if (fullScan || offset < headerBytes) digest.add(chunk.get(), count);
       if (offset < streamPrefixSize_)
         std::memcpy(streamPrefix_.get() + offset, chunk.get(), std::min(count, streamPrefixSize_ - offset));
       offset += count;
@@ -744,9 +751,12 @@ bool HalScalableFont::openFile(const char* path, size_t remainingBytes,
       }
 #endif
     }
-    contentHash = digest.hash();
-    integrityChecksum_ = digest.checksum();
-    integrityMismatch_ = digest.integrityMismatch();
+    if (headerBytes > 0) contentHash = (digest.hash() ^ static_cast<uint32_t>(size)) * 16777619u;
+    if (fullScan) {
+      contentHash = digest.hash();
+      integrityChecksum_ = digest.checksum();
+      integrityMismatch_ = digest.integrityMismatch();
+    }
     if (integrityMismatch_)
       LOG_INF("TTF", "Font integrity warning: %s checksum=%08X expected=%08X", path, unsigned(integrityChecksum_),
               unsigned(SfntChecksumMagic));
