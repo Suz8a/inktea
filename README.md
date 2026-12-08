@@ -14,6 +14,17 @@ and messages still say CrossInk.
 **[Download the latest release](https://github.com/Suz8a/inktea/releases/latest)** and see
 [Install](#install).
 
+| Vertical Japanese with furigana | Tap a word to look it up | Home, inktea theme | Reading habits |
+| :-: | :-: | :-: | :-: |
+| <img src="docs/images/inktea/vertical-reading.png" alt="Vertical Japanese with furigana" width="200"> | <img src="docs/images/inktea/japanese-lookup.png" alt="Tap a word to look it up" width="200"> | <img src="docs/images/inktea/home.png" alt="Home, inktea theme" width="200"> | <img src="docs/images/inktea/reading-stats.png" alt="Reading habits" width="200"> |
+
+Simulator captures with sample reading data; a real e-ink screen looks a little different. The text
+is the opening of Natsume Soseki's *I Am a Cat* (public domain). The dictionary entry is from
+[JMdict](https://www.edrdg.org/jmdict/j_jmdict.html), © Electronic Dictionary Research and
+Development Group, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with an example
+sentence from [Tatoeba](https://tatoeba.org) ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)).
+Dictionaries are not included with inktea.
+
 ## What inktea adds
 
 ### inktea theme
