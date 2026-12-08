@@ -10,6 +10,7 @@ This section contains technical information for building, testing, and understan
 It is written for software developers who may be new to embedded development.
 
 - [Getting Started](./getting-started.md)
+- [Releasing inktea](./releasing.md)
 - [Architecture Overview](./architecture.md)
 - [Testing and Debugging](./testing-debugging.md)
 - [Icon Libraries](./icons.md)
