@@ -46,6 +46,8 @@ uint32_t wordLayoutIdentity(const ReaderRenderSpec& spec, const std::string& lan
   // layouts, including suspended sections; Book's Style and styles-off are unchanged.
   if (spec.embeddedStyle && spec.paragraphAlignment != static_cast<uint8_t>(CssTextAlign::None))
     identity ^= 0x50414C31u;
+  // Only layouts with a title override are rebuilt; Book Default keeps existing caches.
+  if (spec.titleSize != TitleSize::Book) identity ^= 0x54495400u + static_cast<uint8_t>(spec.titleSize);
 #if CROSSINK_SCALABLE_FONTS
   // Cached drop caps store their source font size and the width reserved for wrapping.
   if (spec.embeddedStyle && spec.renderMode != EpubRenderMode::Light) identity ^= 0xD40C4401u;
@@ -1058,6 +1060,7 @@ bool Section::createSectionFile(const ReaderRenderSpec& spec, const std::functio
     } else {
       visitor.setRuled(spec.ruled);
       visitor.setPublisherFonts(spec.publisherFonts);
+      visitor.setTitleSize(spec.titleSize);
       success = visitor.beginParse();
     }
     while (success && !cancelled) {
@@ -1544,6 +1547,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const SectionBuildOptions
   buildSetupTransferred = true;
   build_->parser->setRuled(spec.ruled);
   build_->parser->setPublisherFonts(spec.publisherFonts);
+  build_->parser->setTitleSize(spec.titleSize);
   build_->parser->setTrackMalformedInputCrc(previousCacheCandidate);
   build_->parser->setDeferAdvancePrewarm(buildOptions.deferAdvancePrewarm);
   build_->shapingReadiness = shapingReadiness();

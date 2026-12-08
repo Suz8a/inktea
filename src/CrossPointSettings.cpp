@@ -1371,6 +1371,7 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.wordSpacing = wordSpacing;
   spec.characterSpacing = characterSpacingLevel(characterSpacing);
   spec.renderMode = renderMode;
+  if (titleSize <= static_cast<uint8_t>(TitleSize::Small)) spec.titleSize = static_cast<TitleSize>(titleSize);
 #if CROSSINK_SCALABLE_FONTS
   if (spec.embeddedStyle && renderMode != EpubRenderMode::Light &&
       publisherFonts <= static_cast<uint8_t>(PublisherFonts::All))

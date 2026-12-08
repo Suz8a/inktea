@@ -119,6 +119,7 @@ class ChapterHtmlSlimParser {
   CssParser* cssParser;
   bool embeddedStyle;
   PublisherFonts publisherFonts = PublisherFonts::Off;
+  TitleSize titleSize = TitleSize::Book;
   uint32_t effectiveFontFamily = 0;
   uint32_t bodyFontFamily = 0;
   bool detectBodyFont();
@@ -486,6 +487,7 @@ class ChapterHtmlSlimParser {
   static uint32_t publisherBodyFontFamily(const std::string& path, const CssParser& css);
   void setRuled(bool enabled) { ruled = enabled; }
   void setPublisherFonts(PublisherFonts mode) { publisherFonts = mode; }
+  void setTitleSize(TitleSize size) { titleSize = size; }
   void setTrackMalformedInputCrc(bool enabled) { trackMalformedInputCrc_ = enabled; }
   void setDeferAdvancePrewarm(bool defer) { deferAdvancePrewarm_ = defer; }
   bool prewarmSectionAdvanceStep();

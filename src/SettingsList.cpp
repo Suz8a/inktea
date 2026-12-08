@@ -133,6 +133,9 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
 #endif
   add(SettingInfo::Toggle(StrId::STR_EMBEDDED_STYLE, &CrossPointSettings::embeddedStyle, "embeddedStyle",
                           StrId::STR_CAT_READER));
+  add(SettingInfo::Enum(StrId::STR_TITLE_SIZE, &CrossPointSettings::titleSize,
+                        {StrId::STR_TITLE_SIZE_BOOK, StrId::STR_TITLE_SIZE_TEXT, StrId::STR_SMALL}, "titleSize",
+                        StrId::STR_CAT_READER));
   add(SettingInfo::Toggle(StrId::STR_HYPHENATION, &CrossPointSettings::hyphenationEnabled, "hyphenationEnabled",
                           StrId::STR_CAT_READER));
   add(SettingInfo::Enum(StrId::STR_RULED_LINES, &CrossPointSettings::ruledLines,

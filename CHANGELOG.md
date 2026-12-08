@@ -2,6 +2,7 @@
 
 ### Added
 
+- **Title Size** (Settings → Reader → Font Options): show EPUB chapter titles and headings as the book asks, at your text size, or smaller than your text.
 - On touch devices, press and hold a book cover on Home to open its book menu in any theme.
 - Schedule Dark Mode to turn on and off automatically. Manual changes last until the next scheduled time (idea by irrg in CrossPoint #4317).
 - Add new option to save a book's font and layout options as the global default.
