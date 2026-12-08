@@ -101,6 +101,20 @@ supported.
 
 See [Scalable Fonts](./scalable-fonts.md) for installation details and limits.
 
+## Title Size
+
+**Settings → Reader → Font Options → Title Size** sets how large EPUB headings
+(`h1` to `h6`) are drawn:
+
+- **Book Default**: the size the book asks for.
+- **Same as Text**: your reading font size.
+- **Small**: three quarters of your reading font size, never below 8 pt. A font
+  without that size uses the nearest one it has.
+
+The setting applies to all books and rebuilds a chapter the next time you open
+it. Titles that a book builds from ordinary paragraphs are not changed, and
+vertical Japanese pages do not use it.
+
 ## Reader Status Bars
 
 The status bars are the strips at the top and bottom of the page. You can set

@@ -413,6 +413,8 @@ void ChapterHtmlSlimParser::applyDirectionToEntry(StyleStackEntry& entry, const 
 
 void ChapterHtmlSlimParser::applyInlineFontSize(StyleStackEntry& entry, const CssStyle& css, const char* tag) {
   if (!embeddedStyle || isLightMode() || tableDepth || isHeaderOrBlock(tag) || !css.hasFontSize()) return;
+  // A title size override also wins over sizes on spans inside the heading.
+  if (titleSize != TitleSize::Book && headingDepth >= 0) return;
   const auto base = renderer.getFontPointSize(fontId);
   if (!base) return;
   const float parent =
@@ -1298,10 +1300,13 @@ int ChapterHtmlSlimParser::currentTextFontId() const {
 
 bool ChapterHtmlSlimParser::applyBlockFontSize(const CssStyle& cssStyle, const char* tag, BlockStyle& style) {
   const uint8_t base = renderer.getFontPointSize(fontId);
-  if (!base || isLightMode() || tableDepth > 0) return false;
+  const bool headingTag = tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6' && tag[2] == '\0';
+  const bool overrideTitle = titleSize != TitleSize::Book && (headingTag || headingDepth >= 0);
+  // Light mode ignores sizes, but still honors a Small title chosen by the reader.
+  if (!base || (isLightMode() && !(overrideTitle && titleSize == TitleSize::Small)) || tableDepth > 0) return false;
   const float parent = blockStyleBuf_[blockStyleCount_ - 1].fontScale / 256.0f;
   float scale = parent;
-  if (tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6' && tag[2] == '\0') {
+  if (headingTag) {
     static constexpr float headingScale[] = {2.0f, 1.5f, 1.17f, 1.0f, 0.83f, 0.67f};
     scale *= headingScale[tag[1] - '1'];
   }
@@ -1327,6 +1332,8 @@ bool ChapterHtmlSlimParser::applyBlockFontSize(const CssStyle& cssStyle, const c
     }
   }
   if (!std::isfinite(scale)) scale = parent;
+  // Absolute, so neither the book's CSS nor an enclosing block changes the title.
+  if (overrideTitle) scale = titleSize == TitleSize::Small ? 0.75f : 1.0f;
   // Keep a publisher's smaller body declaration from reducing the reader's
   // selected size. Resolve the cascade and units first; leave html/rem roots,
   // descendants, and explicit body sizes >= 100%/1em/medium alone.

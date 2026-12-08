@@ -687,6 +687,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Use book's embedded CSS styles for EPUB rendering (1 = enabled, 0 = disabled)
   uint8_t embeddedStyle = 1;
   uint8_t publisherFonts = 1;
+  // TitleSize: 0 Book Default, 1 Same as Text, 2 Small. Global, not saved per book.
+  uint8_t titleSize = 0;
   // EPUB section indexing policy. The current chapter keeps its active build.
   uint8_t indexingMethod = defaultIndexingMethod();
   // Focus Reading - emphasizes the first part of words with bold

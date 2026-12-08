@@ -9512,6 +9512,7 @@ void EpubReaderActivity::refreshChapterGroupEstimate(const uint16_t viewportWidt
   mix(SETTINGS.hyphenationEnabled ? Hyphenator::patternIdentity(epub->getLanguage()) : 0u);
   mix(SETTINGS.embeddedStyle);
   mix(SETTINGS.publisherFonts);
+  mix(SETTINGS.titleSize);
   mix(SETTINGS.imageRendering);
   mix(SETTINGS.focusReadingEnabled);
   if (SETTINGS.ruledLines) mix(4);
