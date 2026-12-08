@@ -1,4 +1,6 @@
-## [Unreleased]
+## [2.3.0] - 2026-12-08
+
+CrossInk's latest changes, a Title Size setting, faster waking, and fixes for statistics and dictionary pop-ups, for the Xteink X4 Pro.
 
 ### Added
 
