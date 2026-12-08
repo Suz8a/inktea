@@ -4,22 +4,33 @@ A personal e-reader firmware for the **Xteink X4 Pro**, for reading in Japanese,
 Spanish. It is [CrossInk](https://github.com/uxjulia/crossink) (itself a fork of
 [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)) with vertical
 Japanese reading and tap lookup brought over from
-[Matcha Reader](https://github.com/eszter007/matcha-reader), plus new study, statistics and e-ink
-changes.
+[Matcha Reader](https://github.com/eszter007/matcha-reader), plus its own theme and new study,
+statistics and e-ink changes.
 
 This is not an official CrossInk, CrossPoint or Matcha Reader release. Please don't send inktea
-problems to those projects. The firmware still calls itself CrossInk on screen.
+problems to those projects. The boot and sleep screens show the inktea logo, but some settings
+and messages still say CrossInk.
 
-> **Updates:** the reader checks
-> [inktea's releases](https://github.com/Suz8a/inktea/releases) for new firmware, not CrossInk's.
+**[Download the latest release](https://github.com/Suz8a/inktea/releases/latest)** and see
+[Install](#install).
 
 ## What inktea adds
+
+### inktea theme
+
+Pick it in **Settings > Display > UI Theme**. The other themes are unchanged.
+
+- Outlined, rounded cards and rows, with no large black areas, made for e-ink.
+- Redesigned Home, Settings, Library and Files, Reading Stats, reader menu, Japanese lookup panel,
+  Wi-Fi and transfer screens, keyboards and sleep screens.
+- **Home Cover:** show a default cover drawn by the reader instead of the book's own, in six styles.
 
 ### Vertical Japanese
 
 - Vertical columns (tategaki), right to left, with furigana from the book.
 - **Vertical Japanese** setting: automatic for right-to-left books, always or never.
 - Furigana on/off and furigana size.
+- **Text Anti-Aliasing** applies to vertical pages too.
 - Kinsoku line-breaking rules, rotated punctuation, small kana placement and sideways Latin text.
 - Two- and three-em dashes and the half-width long-vowel mark drawn correctly in vertical columns.
 - Long-press highlighting, with **Highlight** and **Look Up**. Highlights also show in horizontal
@@ -29,6 +40,8 @@ problems to those projects. The firmware still calls itself CrossInk on screen.
 ### Tap a word to look it up
 
 - One tap on a word opens its definition. Page turns by tap and swipe still work between words.
+- In Japanese books the word stays highlighted while the panel is open, a word that continues on the
+  next page is looked up whole, and a short message shows while the panel is being prepared.
 - **Japanese:** a panel in the style of Yomitan-based readers, with conjugations undone, readings,
   pitch accent (if the dictionary has it), tags, senses, examples and kanji pages.
 - One tab per dictionary, changed by tapping a tab or swiping across the panel.
@@ -49,10 +62,17 @@ problems to those projects. The firmware still calls itself CrossInk on screen.
 - Overview, Books and Japanese tabs, and a page for each book.
 - Streaks, time by language, progress and daily time per book, likely finish date, series and
   authors, Japanese characters per hour, lookups and study words.
+- With the inktea theme the statistics are laid out as Book, Habits, Totals, Library and Japanese
+  tabs.
 - Needs the clock to be set. Layout ideas come from KOReader's Reading Insights plugin.
 
 ## Other changes
 
+- **Title Size** (**Settings > Reader > Font Options**): show chapter titles as the book asks, at
+  your text size or smaller. It does not change vertical pages.
+- Faster waking when a UI Fallback Font is selected.
+- The statistics Library tab lists only books you are still reading, and vertical books offer to be
+  marked as finished.
 - **Less background grain:** anti-aliased pages turn with the normal fast update followed by the
   gray step. **Settings > Reader > Font Options > One-Pass Text Smoothing** restores the single
   update.
@@ -68,9 +88,9 @@ See the [changelog](CHANGELOG.md) for details.
 Only the **X4 Pro** is supported by inktea. The code for CrossInk's other readers is still in the
 repository, but these changes have not been tested on them.
 
-- Vertical reading, tap lookup and highlighting have been used on a real X4 Pro. Some of the newest
-  changes, such as swiping between dictionary tabs and the bookmark button, have only been tested in
-  the simulator.
+- Vertical reading, tap lookup, highlighting and the inktea theme have been used on a real X4 Pro.
+- Several newer screens and changes have only been tried in the simulator, including some Wi-Fi and
+  transfer screens, and updating over Wi-Fi has not been tested.
 - The automated tests have not been run on these changes.
 
 Known limits:
@@ -81,7 +101,25 @@ Known limits:
 
 ## Install
 
-Back up your SD card first. No prebuilt firmware is published here, so build it yourself.
+Back up your SD card first. These files are only for the **X4 Pro**.
+
+### From a release
+
+This is for a reader that already runs inktea, CrossInk or CrossPoint.
+
+1. Download `firmware-x4-pro.bin` from the
+   [latest release](https://github.com/Suz8a/inktea/releases/latest).
+2. Copy it to the SD card.
+3. On the reader, open **Settings > System > SD Card Firmware Update**, choose the file and confirm.
+   Don't turn the reader off until it finishes.
+
+Moving from CrossInk or CrossPoint this way has not been tested. On a reader with the manufacturer's
+firmware, install CrossInk first (see [Installation](docs/installation.md)), then follow these steps.
+
+Once inktea is installed, **Settings > System > Check for Updates** looks for new inktea releases
+over Wi-Fi. To go back to CrossInk, see [Installation](docs/installation.md).
+
+### Build it yourself
 
 You need [PlatformIO](https://platformio.org/) (see
 [Getting Started](docs/development/getting-started.md)).
@@ -98,9 +136,7 @@ Connect the reader by USB and flash it:
 pio run -e x4-pro -t upload
 ```
 
-You can instead copy `.pio/build/x4-pro/firmware.bin` to the SD card and use
-**SD Card Firmware Update** on the reader. To go back to CrossInk, see
-[Installation](docs/installation.md).
+You can instead copy `.pio/build/x4-pro/firmware.bin` to the SD card and update from there.
 
 The build patches the `freeink-sdk` submodule (see `scripts/patch_freeink_text_aa.py`), so Git
 shows the submodule as modified afterwards.
@@ -109,20 +145,28 @@ To try it on a computer, build `pio run -e x4-pro-simulator` ([Simulator](docs/s
 
 ## Publishing an update
 
-The reader's update check reads the latest release of this repository. To publish one:
+The reader's update check reads the latest release of this repository. To publish one, replacing
+`X.Y.Z` with a version higher than the last release:
 
-1. Pick a version higher than the one installed, such as `2.1.1`. Local builds are `2.1.0` until
-   `version` in `platformio.ini` changes.
+1. Move the changes under a `## [X.Y.Z] - date` heading in [CHANGELOG.md](CHANGELOG.md), commit and
+   push.
 2. Build with that version:
 
    ```bash
-   CROSSINK_RELEASE_VERSION=2.1.1 pio run -e x4-pro
+   CROSSINK_RELEASE_VERSION=X.Y.Z pio run -e x4-pro
    ```
 
-3. Copy `.pio/build/x4-pro/firmware.bin` and name the copy `firmware-x4-pro.bin`.
-4. Create a GitHub release tagged `v2.1.1` and attach that file. Don't mark it as a draft or
-   pre-release, or the reader won't find it.
-5. Include the source, license texts and notices described under [License](#license).
+3. Prepare these files, matching exactly what was built:
+   - `firmware-x4-pro.bin`: a copy of `.pio/build/x4-pro/firmware.bin`.
+   - `THIRD-PARTY-NOTICES.txt`: every license and copyright notice for what is in the binary, with
+     the inktea tag and `freeink-sdk` revision it was built from.
+   - `inktea-X.Y.Z-library-sources.tar.xz`: the downloaded libraries in `.pio/libdeps/x4-pro`.
+4. Create a GitHub release tagged `vX.Y.Z` on that commit and attach all three files. Don't mark it
+   as a draft or pre-release, or the reader won't find it.
+5. In the description, list inktea's changes apart from those inherited from CrossInk, and add a
+   **License** section as described under [License](#license).
+
+**Don't publish the firmware file without the other two:** it is distributed under the GPL.
 
 The repository must be public for the reader to see its releases.
 
