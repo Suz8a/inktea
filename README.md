@@ -22,9 +22,9 @@ and messages still say CrossInk.
 
 The orange circles show where the finger taps; they are not drawn on the reader.
 
-| Home, inktea theme | Reading habits |
-| :-: | :-: |
-| <img src="docs/images/inktea/home.png" alt="Home screen in the inktea theme" width="200"> | <img src="docs/images/inktea/reading-stats.png" alt="Reading statistics, Habits tab" width="200"> |
+| Home, inktea theme | Reading habits | Keyboard |
+| :-: | :-: | :-: |
+| <img src="docs/images/inktea/home.png" alt="Home screen in the inktea theme" width="200"> | <img src="docs/images/inktea/reading-stats.png" alt="Reading statistics, Habits tab" width="200"> | <img src="docs/images/inktea/keyboard.png" alt="The on-screen keyboard in the inktea theme" width="200"> |
 
 Simulator captures with sample reading data; a real e-ink screen looks a little different. The text
 comes from the openings of Natsume Soseki's *I Am a Cat* and Lewis Carroll's *Alice's Adventures
@@ -42,7 +42,8 @@ Dictionaries are not included with inktea.
 These apply to English, Spanish and other horizontal books as well as Japanese.
 
 - **One tap to look up a word**, with your StarDict dictionaries. CrossInk looks words up by pressing
-  and holding; that still works.
+  and holding; that still works. The tap is on by default; turn it off in **Settings > Controls >
+  Taps & Gestures > Tap Word to Look Up**.
 - **Title Size** (**Settings > Reader > Font Options**): show chapter titles as the book asks, at
   your text size or smaller. It does not change vertical pages.
 - **Less background grain:** anti-aliased pages turn with the normal fast update followed by the
@@ -59,7 +60,19 @@ Pick it in **Settings > Display > UI Theme**. The other themes are unchanged.
 - Outlined, rounded cards and rows, with no large black areas, made for e-ink.
 - Redesigned Home, Settings, Library and Files, Reading Stats, reader menu, Japanese lookup panel,
   Wi-Fi and transfer screens, keyboards and sleep screens.
-- **Home Cover:** show a default cover drawn by the reader instead of the book's own, in six styles.
+- **Home Cover:** show a default cover drawn by the reader instead of the book's own, in
+  [six styles](#home-cover-styles).
+- **A clearer keyboard:** outlined keys with space between them instead of a gray panel, and a framed
+  text field. Wi-Fi passwords are hidden as you type, with an eye button to show them.
+
+#### Home cover styles
+
+Turn them on with **Home Cover** in **Settings > Display**, and pick one with **Default Cover Style**.
+Library, the sleep screen and the reader keep the book's real cover.
+
+| Plain | Title | Initial | Spine | Pattern | Page |
+| :-: | :-: | :-: | :-: | :-: | :-: |
+| <img src="docs/images/inktea/cover-plain.png" alt="Plain default cover" width="100"> | <img src="docs/images/inktea/cover-title.png" alt="Title default cover" width="100"> | <img src="docs/images/inktea/cover-initial.png" alt="Initial default cover" width="100"> | <img src="docs/images/inktea/cover-spine.png" alt="Spine default cover" width="100"> | <img src="docs/images/inktea/cover-pattern.png" alt="Pattern default cover" width="100"> | <img src="docs/images/inktea/cover-page.png" alt="Page default cover" width="100"> |
 
 ### Vertical Japanese
 
@@ -177,17 +190,59 @@ To publish a release, follow [Releasing](docs/development/releasing.md).
 
 ## Fonts and dictionaries
 
-Dictionaries and Japanese fonts are **not included**.
+Dictionaries and Japanese fonts are **not included**. Only use dictionaries you have the right to
+use.
 
-1. **Font:** the built-in reading fonts have no Japanese. Add a Japanese font to the SD card and
-   select it for your Japanese books.
-2. **Japanese dictionaries:** put them in `/dictionaries/jp/`. Convert Yomitan dictionaries with
-   `tools/dict_convert/convert_jmdict.py`.
-3. **English and Spanish:** add StarDict dictionaries under `/dictionaries/` and select one in
-   **Settings > Reader > Dictionary** or per book.
+### Add the Japanese dictionaries
 
-Full steps: [Japanese reading and tap lookup](docs/japanese-reading.md). Only use dictionaries you
-have the right to use.
+1. **Download** `japanese-dictionaries.zip` (about 32 MB, 136 MB unzipped) from the
+   [Matcha dictionaries release](https://github.com/eszter007/matcha-reader-assets/releases/tag/dictionaries-2.0).
+   It holds the vocabulary and names dictionaries.
+2. **Unzip it** on your computer. You get a `dictionaries` folder with a `jp` folder inside.
+3. **Open the reader's SD card.** On the reader choose **Home > File Transfer > USB Drive** and
+   connect the USB cable, or put the card in a card reader.
+4. **Copy the `dictionaries` folder** to the top level of the card. If the card already has one, copy
+   only the `jp` folder into it. The files should end up like this:
+
+   ```
+   dictionaries/
+     jp/
+       vocab.idx  vocab.dat  vocab.spx
+       names.idx  names.dat  names.spx
+   ```
+
+5. **Eject the card** on your computer before unplugging or removing it.
+6. **Add a Japanese font** to the card and select it for your Japanese books, because the built-in
+   fonts have no Japanese. See [Put a Japanese font on the card](docs/japanese-reading.md#1-put-a-japanese-font-on-the-card).
+7. **Open a Japanese book and tap a word.**
+
+To show, hide or reorder dictionaries, open **Settings > Reader > Japanese Dictionaries**. The names
+dictionary starts hidden.
+
+### Add your own Yomitan dictionaries
+
+You can convert the `.zip` dictionaries you use with Yomitan or Hoshi Reader. You need Python 3 and
+a copy of this repository. Run these from the repository folder, replacing `/Volumes/SD` with your
+card's path:
+
+```bash
+python3 tools/dict_convert/convert_jmdict.py --input jitendex-yomitan.zip --output-dir /Volumes/SD/dictionaries/jp/
+```
+
+Add `--name kanji` for a kanji dictionary, or `--name grammar` for grammar dictionaries. Each name
+holds one set of files, so converting again with the same name replaces it. To keep several grammar
+dictionaries, convert them in one command:
+
+```bash
+python3 tools/dict_convert/convert_jmdict.py --format yomitan --name grammar --input first.zip --input second.zip --output-dir /Volumes/SD/dictionaries/jp/
+```
+
+More detail: [Japanese reading and tap lookup](docs/japanese-reading.md#2-install-the-dictionaries).
+
+### English, Spanish and other languages
+
+Add each StarDict dictionary in its own folder under `/dictionaries/`, then select it in
+**Settings > Reader > Dictionary**, or per book from the reader menu.
 
 ## Inherited from CrossInk
 
