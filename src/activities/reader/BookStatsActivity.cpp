@@ -1,5 +1,6 @@
 #include "BookStatsActivity.h"
 
+#include <algorithm>
 #include <Memory.h>
 #include <I18n.h>
 
@@ -587,8 +588,14 @@ void BookStatsActivity::handleInkteaInput() {
   };
   const auto back = [&]() {
     if (inkState.detail >= 0) {
-      inkState.sub = inkState.detail / kRowsPerPage;
-      inkState.selected = inkState.detail % kRowsPerPage;
+      // detail is an index into books; return to its row in the reading list.
+      int position = 0;
+      if (insights) {
+        const auto found = std::find(insights->reading.begin(), insights->reading.end(), inkState.detail);
+        if (found != insights->reading.end()) position = static_cast<int>(found - insights->reading.begin());
+      }
+      inkState.sub = position / kRowsPerPage;
+      inkState.selected = position % kRowsPerPage;
       inkState.detail = -1;
       requestUpdate();
     } else {
@@ -598,9 +605,9 @@ void BookStatsActivity::handleInkteaInput() {
   const bool bookList = inkState.detail < 0 && inkState.tab == LIBRARY && insights && !insights->books.empty() &&
                         inkState.sub < pages - 1;
   const auto openRow = [&](const int row) {
-    const int book = inkState.sub * kRowsPerPage + row;
-    if (!insights || book >= static_cast<int>(std::min(insights->books.size(), InsightsData::MAX_BOOKS))) return;
-    inkState.detail = book;
+    const int position = inkState.sub * kRowsPerPage + row;
+    if (!insights || position >= static_cast<int>(insights->reading.size())) return;
+    inkState.detail = insights->reading[position];
     inkState.sub = 0;
     requestUpdate();
   };
@@ -648,11 +655,11 @@ void BookStatsActivity::handleInkteaInput() {
   } else if (swipe == MappedInputManager::SwipeDir::Right) {
     if (!previous()) back();
   } else if (bookList && mappedInput.wasPressed(MappedInputManager::Button::Down)) {
-    const int rows = std::min(kRowsPerPage, static_cast<int>(insights->books.size()) - inkState.sub * kRowsPerPage);
+    const int rows = std::min(kRowsPerPage, static_cast<int>(insights->reading.size()) - inkState.sub * kRowsPerPage);
     inkState.selected = (inkState.selected + 1) % std::max(1, rows);
     requestUpdate();
   } else if (bookList && mappedInput.wasPressed(MappedInputManager::Button::Up)) {
-    const int rows = std::min(kRowsPerPage, static_cast<int>(insights->books.size()) - inkState.sub * kRowsPerPage);
+    const int rows = std::min(kRowsPerPage, static_cast<int>(insights->reading.size()) - inkState.sub * kRowsPerPage);
     inkState.selected = (inkState.selected + std::max(1, rows) - 1) % std::max(1, rows);
     requestUpdate();
   } else if (mappedInput.wasPressed(MappedInputManager::Button::Right) ||

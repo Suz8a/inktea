@@ -33,6 +33,8 @@ struct InsightsData {
 
   ReadingInsights calendar;
   std::vector<BookRow> books;  // most read this month first
+  // Indices into books still being read: not finished, and still on the card at their logged path.
+  std::vector<uint8_t> reading;
   uint16_t booksThisMonth = 0;
   // This month's time in Japanese, English, Spanish and other books.
   std::array<uint32_t, 4> languageSeconds{};
