@@ -22,6 +22,7 @@
 #include <functional>
 
 #include "CrossPointState.h"
+#include "FavoriteBooksStore.h"
 #include "FilenameFontSystem.h"
 #include "activities/home/BookActions.h"
 #include "activities/home/FileBrowserActionActivity.h"
@@ -35,6 +36,7 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/favoriteIcons.h"
 #include "components/icons/inkteaIcons.h"
 #include "components/icons/libraryIcons.h"
 #include "components/icons/listIcons.h"
@@ -341,6 +343,7 @@ void LibraryActivity::resolveRecents() {
       library::foldInto(combined, folded);
       if (!library::matchesQuery(folded, needle)) continue;
     }
+    if (SETTINGS.libraryFavoritesOnly && !FAVORITE_BOOKS.contains(book.path)) continue;
     if (SETTINGS.libraryHideFinishedBooks && BookActions::isBookCompletedForList(book.path)) continue;
     recentRows[recentCount++] = static_cast<uint16_t>(row);
   }
@@ -388,7 +391,7 @@ const char* LibraryActivity::sortLabel() const {
 
 bool LibraryActivity::hasActiveFilter() const {
   return !query.empty() || !SETTINGS.libraryShowEpub || !SETTINGS.libraryShowXtc || !SETTINGS.libraryShowTxt ||
-         !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks;
+         !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks || SETTINGS.libraryFavoritesOnly;
 }
 
 int LibraryActivity::rowCount() const {
@@ -550,6 +553,14 @@ void LibraryActivity::applyFilter() {
     }
     // Only matching books need their completion state read from the SD card.
     if (!needle.empty() && !library::matchesQuery(folded, needle)) continue;
+    if (SETTINGS.libraryFavoritesOnly) {
+      if (!readIndexedPath(record)) {
+        filterFailed = true;
+        filteredCount = 0;
+        break;
+      }
+      if (!FAVORITE_BOOKS.contains(path)) continue;
+    }
     if (SETTINGS.libraryHideFinishedBooks) {
       const uint8_t type = library::fileTypeFor(name);
       cachePath.clear();
@@ -1074,6 +1085,18 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
   }
 }
 
+bool LibraryActivity::isFavoriteRow(const int row) {
+  if (FAVORITE_BOOKS.count() == 0) return false;
+  // Recent rows carry the full path; indexed rows carry only the file name, so read the full path from the index.
+  if (sort == Sort::RecentlyRead) return FAVORITE_BOOKS.contains(rowScratch.path);
+  library::ClixRecord record{};
+  const uint16_t ordinal = ordinalForRow(row);
+  if (ordinal == UINT16_MAX || !index.readRecord(ordinal, record) || !index.readPath(record, favoritePathScratch)) {
+    return false;
+  }
+  return FAVORITE_BOOKS.contains(favoritePathScratch);
+}
+
 bool LibraryActivity::isFinishedRow(const int row) {
   // Every recent row passed the same read-only check when the filter was built.
   if (sort == Sort::RecentlyRead && SETTINGS.libraryHideFinishedBooks) return false;
@@ -1185,6 +1208,10 @@ void LibraryActivity::provideRow(void* user, const uint16_t row, fui::ListItem& 
   }
   const UIIcon icon = self->isFinishedRow(row) ? UIIcon::BookCheck : UITheme::getFileIcon(self->rowScratch.path);
   item.icon = listIconFor(icon, GUI.libraryChrome() ? 24 : 32);
+  if (self->isFavoriteRow(row)) {
+    static const fui::BitmapRef favoriteStar = fui::bitmapFromIcon(icon_favorite_star_24);
+    item.valueIcon = &favoriteStar;
+  }
   item.actionValue = static_cast<int16_t>(row);
   if (!SETTINGS.libraryListExpanded) return;
   if (self->sort == Sort::DateAdded) {
@@ -1892,6 +1919,16 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
                  case FileBrowserAction::RemoveFromRecents:
                    promptRemoveBook(book.path, book.title);
                    return;
+                 case FileBrowserAction::ToggleFavorite: {
+                   const bool wasFavorite = FAVORITE_BOOKS.contains(book.path);
+                   const bool isFavorite = FAVORITE_BOOKS.toggle(book.path);
+                   BookActions::drawToast(renderer, isFavorite    ? tr(STR_FAVORITE_ADDED)
+                                                    : wasFavorite ? tr(STR_FAVORITE_REMOVED)
+                                                                  : tr(STR_FAVORITES_FULL));
+                   delay(1000);
+                   reloadAfterBookAction();
+                   return;
+                 }
                  case FileBrowserAction::SendNearby:
                    activityManager.goToNearbyBookSend(book.path, false);
                    return;

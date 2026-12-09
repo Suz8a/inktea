@@ -644,6 +644,7 @@ void FileBrowserActivity::showDirectoryActionMenu(const std::string& entry, bool
                                clearPreferredSleepFolder();
                                return;
                              case FileBrowserAction::SyncProgress:
+                             case FileBrowserAction::ToggleFavorite:
                              case FileBrowserAction::DeleteCache:
                              case FileBrowserAction::ToggleBookStatsTracking:
                              case FileBrowserAction::ReadingStats:
@@ -859,6 +860,7 @@ void FileBrowserActivity::showFileActionMenu(const std::string& entry, bool igno
           case FileBrowserAction::UnpinBootFavorite:
             unpinBootFavorite();
             return;
+          case FileBrowserAction::ToggleFavorite:
           case FileBrowserAction::DeleteCache:
           case FileBrowserAction::DeleteStats:
           case FileBrowserAction::ReadingStats:
