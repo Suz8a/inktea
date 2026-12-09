@@ -12,6 +12,7 @@
 
 - **Top panel (swipe down)** in the inktea theme: Brightness and Warmth have icons, round − / + buttons and a white round knob; the light switch is a bulb button; the shortcuts at the bottom are labelled tiles (Stats, Sync, Dark Mode, Settings, Touch). A toggle that is off shows its icon crossed out. Turning Touch off from the panel now reminds you to press Up + Down to get it back. Other themes are unchanged.
 - **inktea design clean-up**: reader and book messages (bookmark added, marked finished, render mode, favorites, Track Reading Stats…) appear as white rounded notice cards instead of black boxes. Option lists and sliders in the reader menu, the Frontlight Schedule time picker, the Clock UTC Offset screen and the Save button of confirmation pop-ups use the 3 px focus frame instead of gray or black fills. On touch devices the frame appears after a button press in Japanese Study Words, the status bar icon picker and the reader menu sliders, and the buttons now move and adjust those sliders. Icons in the status bar icon picker are 24 px, and a few buttons and toolbars use the theme's corner sizes. Other themes are unchanged.
+- **Home Bookmarks / Clippings row** in the inktea theme uses a 32 px bookmark icon, the same size as the other Home rows (it was a smaller check mark).
 
 ## [2.3.1] - 2026-12-08
 
