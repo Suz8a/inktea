@@ -2,6 +2,7 @@
 
 ### Added
 
+- **Reading Stats icon**: the inktea theme now shows a book with bars instead of a plain bar chart.
 - **Home book titles**: long-press the book on Home and choose *Edit Home Title* to type any title, *Use File Name as Title* to show the file name instead of the metadata title, or *Reset Home Title* to go back. Titles are saved per book in `/.crosspoint/book-titles.txt` on the SD card; the book file and the Recently Opened list keep the original metadata.
 - **Favorite books**: long-press a book in Library, Browse Files or Home and choose *Add to Favorites*, or use *Add to Favorites* in the reader menu's Settings tab while reading. Favorites show a star in the Library list, and *Library Settings → Favorites Only* shows just them.
 - **Custom status bar text**: in Settings → Reader → Status Bars, each bar has Left, Center and Right *Custom Text* templates. Build them with *Add Token* (title, author, chapter, pages, progress, book / session / today reading time, time left, clock, date, battery) and *Add Condition* (for example `[if:batt<20] LOW[/if]`), or type the text directly with *Edit as Text*. A live preview shows the result; an empty template keeps the bar's normal items. Reading-time tokens need Track Reading Stats. *Add Token → Icons* opens a picker that shows each icon (book, bookmark, clock, battery, hourglass, page, calendar, chart) before you insert it; icons are drawn inline in the bar at the status bar text size. Wrap text in `[light]…[/light]`, or use the builder's *Light Text* row, to draw it as a lighter dotted gray.
