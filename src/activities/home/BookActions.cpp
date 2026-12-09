@@ -23,6 +23,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "DeviceCapabilities.h"
+#include "FavoriteBooksStore.h"
 #include "GlobalActions.h"
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
@@ -66,7 +67,9 @@ std::string bookStatsCachePath(const std::string& path) {
 std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std::string& fullPath,
                                                                       const bool includeRemoveFromRecents) {
   std::vector<FileBrowserActionActivity::MenuItem> items;
-  items.reserve(includeRemoveFromRecents ? 10 : 9);
+  items.reserve(includeRemoveFromRecents ? 11 : 10);
+  items.push_back({FileBrowserAction::ToggleFavorite,
+                   FAVORITE_BOOKS.contains(fullPath) ? StrId::STR_REMOVE_FROM_FAVORITES : StrId::STR_ADD_TO_FAVORITES});
   items.push_back({FileBrowserAction::Delete, StrId::STR_DELETE});
   if (hasClearableBookCache(fullPath)) {
     items.push_back({FileBrowserAction::DeleteCache, StrId::STR_DELETE_CACHE});
@@ -111,6 +114,19 @@ bool handleBookAction(Activity& owner, GfxRenderer& renderer, MappedInputManager
                       const FileBrowserAction action, const std::string& fullPath, const std::string& title,
                       const std::function<void()>& onChanged) {
   switch (action) {
+    case FileBrowserAction::ToggleFavorite: {
+      const bool wasFavorite = FAVORITE_BOOKS.contains(fullPath);
+      const bool isFavorite = FAVORITE_BOOKS.toggle(fullPath);
+      {
+        RenderLock lock(owner);
+        drawToast(renderer, isFavorite    ? tr(STR_FAVORITE_ADDED)
+                            : wasFavorite ? tr(STR_FAVORITE_REMOVED)
+                                          : tr(STR_FAVORITES_FULL));
+      }
+      delay(1000);
+      onChanged();
+      return true;
+    }
     case FileBrowserAction::ToggleBookStatsTracking: {
       bool enabled = false;
       {

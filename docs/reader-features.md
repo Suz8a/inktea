@@ -436,3 +436,7 @@ Settings → Reader → Status Bars → Top / Bottom Status Bar → **Custom Tex
 - `[light]…[/light]` draws the text and icons between the tags as a lighter dotted gray. The builder's **Light Text** row wraps or unwraps a whole template.
 - Values that are unavailable (for example reading time with Track Reading Stats off) show nothing and make conditions on them false.
 - Horizontal EPUB reading only for now.
+
+## Favorite Books
+
+Long-press a book (Library, Browse Files or Home) → **Add to Favorites** / **Remove from Favorites**. Favorites are marked with a star in the Library list. **Library Settings → Favorites Only** limits the Library to them. The list is stored by file path in `/.crosspoint/favorite-books.txt` (up to 300 books); moving or renaming a book makes it a new book, as with its reading cache.

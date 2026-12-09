@@ -5,13 +5,14 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/favoriteIcons.h"
 #include "components/icons/inkteaIcons.h"
 
 namespace fui = freeink::ui;
 
 namespace {
 constexpr fui::ActionId ACTION_ROW = 1;
-constexpr int ROW_COUNT = 10;
+constexpr int ROW_COUNT = 11;
 }  // namespace
 
 LibrarySettingsActivity::LibrarySettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -62,6 +63,9 @@ void LibrarySettingsActivity::toggle(const int row) {
       break;
     case 9:
       SETTINGS.libraryShowMarkdown = !SETTINGS.libraryShowMarkdown;
+      break;
+    case 10:
+      SETTINGS.libraryFavoritesOnly = !SETTINGS.libraryFavoritesOnly;
       break;
     default:
       return;
@@ -144,10 +148,10 @@ void LibrarySettingsActivity::screen(UiApp::ScreenType& screen, void* user) {
 
 void LibrarySettingsActivity::provideRow(void*, const uint16_t row, fui::ListItem& item) {
   static constexpr StrId labels[] = {
-      StrId::STR_LIBRARY_USE_METADATA,   StrId::STR_LIBRARY_LIST_VIEW, StrId::STR_LIBRARY_RECENTLY_OPENED_VIEW,
-      StrId::STR_LIBRARY_FINISHED_BOOKS, StrId::STR_LIBRARY_SERIES,    StrId::STR_LIBRARY_GENRE,
-      StrId::STR_LIBRARY_EPUBS,          StrId::STR_LIBRARY_XTC_XTCH,  StrId::STR_LIBRARY_TXT,
-      StrId::STR_LIBRARY_MARKDOWN};
+      StrId::STR_LIBRARY_USE_METADATA,   StrId::STR_LIBRARY_LIST_VIEW,     StrId::STR_LIBRARY_RECENTLY_OPENED_VIEW,
+      StrId::STR_LIBRARY_FINISHED_BOOKS, StrId::STR_LIBRARY_SERIES,        StrId::STR_LIBRARY_GENRE,
+      StrId::STR_LIBRARY_EPUBS,          StrId::STR_LIBRARY_XTC_XTCH,      StrId::STR_LIBRARY_TXT,
+      StrId::STR_LIBRARY_MARKDOWN,       StrId::STR_LIBRARY_FAVORITES_ONLY};
   item.label = I18N.get(labels[row]);
   item.actionValue = static_cast<int16_t>(row);
   if (GUI.usesIconSwitches()) {
@@ -160,7 +164,8 @@ void LibrarySettingsActivity::provideRow(void*, const uint16_t row, fui::ListIte
                                                  &icon_ik_book_24,
                                                  &icon_ik_images_24,
                                                  &icon_ik_file_24,
-                                                 &icon_ik_markdown_24};
+                                                 &icon_ik_markdown_24,
+                                                 &icon_favorite_star_24};
     item.icon = fui::bitmapFromIcon(*icons[row]);
   }
   if (row == 1) {
@@ -199,6 +204,10 @@ void LibrarySettingsActivity::provideRow(void*, const uint16_t row, fui::ListIte
       break;
     case 9:
       item.toggleChecked = SETTINGS.libraryShowMarkdown;
+      break;
+    case 10:
+      item.sectionHeading = tr(STR_LIBRARY_FAVORITES_ONLY);
+      item.toggleChecked = SETTINGS.libraryFavoritesOnly;
       break;
   }
   if (GUI.usesIconSwitches()) {

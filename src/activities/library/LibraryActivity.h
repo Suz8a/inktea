@@ -132,6 +132,8 @@ class LibraryActivity final : public Activity {
   RecentBadgeWork recentBadgeWork;
   uint32_t recentBadgeIdleSince = 0;
   bool isFinishedRow(int row);
+  bool isFavoriteRow(int row);
+  std::string favoritePathScratch;
   void resolveRecentBadgeWhileIdle();
 
   static void listScreen(UiApp::ScreenType& screen, void* user);
