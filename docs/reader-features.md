@@ -440,3 +440,7 @@ Settings → Reader → Status Bars → Top / Bottom Status Bar → **Custom Tex
 ## Favorite Books
 
 Long-press a book (Library, Browse Files or Home) → **Add to Favorites** / **Remove from Favorites**. Favorites are marked with a star in the Library list. **Library Settings → Favorites Only** limits the Library to them. The list is stored by file path in `/.crosspoint/favorite-books.txt` (up to 300 books); moving or renaming a book makes it a new book, as with its reading cache.
+
+## Home Book Titles
+
+Long-press a book on Home → **Edit Home Title** (type any text), **Use File Name as Title**, or **Reset Home Title**. The title is shown only on Home (card, carousel and the book menu heading). It is stored by file path in `/.crosspoint/book-titles.txt` (`path<TAB>title`, up to 300 books) and follows the book when it is renamed from Home or Browse Files; deleting the book removes it.

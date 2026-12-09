@@ -34,6 +34,9 @@ enum class FileBrowserAction : int {
   UploadFolderProgress = 21,
   SyncProgress = 22,
   ToggleFavorite = 23,
+  EditHomeTitle = 24,
+  UseFileNameTitle = 25,
+  ResetHomeTitle = 26,
 };
 
 class FileBrowserActionActivity final : public Activity {
