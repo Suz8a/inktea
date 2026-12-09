@@ -1,4 +1,6 @@
-## [Unreleased]
+## [2.3.1] - 2026-12-08
+
+Faster waking into a book and a cleaner boot screen, for the Xteink X4 Pro.
 
 ### Changed
 
