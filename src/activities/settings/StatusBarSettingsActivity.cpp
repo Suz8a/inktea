@@ -15,6 +15,8 @@
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#include "StatusBarTemplateActivity.h"
+#include "util/StatusBarTemplateStore.h"
 
 namespace fui = freeink::ui;
 
@@ -183,8 +185,13 @@ void StatusBarSettingsActivity::refreshItemCount() {
   visibleItemCount = displayContext ? DISPLAY_TEXT_SIZE_ROW + 1
                      : view == View::Root
                          ? ROOT_TEXT_SIZE_ROW + 1
-                         : (SETTINGS.readerStatusBar(selectedPosition()).centered ? SEPARATOR : CENTER_ITEMS) + 1;
+                         : templateBase() + 3;
   selectedIndex = std::clamp(selectedIndex, 0, visibleItemCount - 1);
+}
+
+// The three custom template rows follow the bar's normal rows (the Separator row exists only while centered).
+int StatusBarSettingsActivity::templateBase() const {
+  return (SETTINGS.readerStatusBar(selectedPosition()).centered ? SEPARATOR : CENTER_ITEMS) + 1;
 }
 
 int StatusBarSettingsActivity::previewHeight() const {
@@ -270,6 +277,16 @@ void StatusBarSettingsActivity::handleSelection() {
     listNav.reset();
     refreshItemCount();
     requestUpdate();
+    return;
+  }
+  if (!displayContext && view != View::Root && selectedIndex >= templateBase()) {
+    startActivityForResult(
+        std::make_unique<StatusBarTemplateActivity>(
+            renderer, mappedInput, selectedPosition(),
+            static_cast<StatusBarTemplateStore::Column>(selectedIndex - templateBase()), readerContext),
+        [this](const ActivityResult&) {
+          requestUpdate();
+        });
     return;
   }
   openOptionPicker();
@@ -488,6 +505,16 @@ void StatusBarSettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
       row.value = i == 2   ? xtcModeLabel(SETTINGS.xtcStatusBarMode)
                   : i == 3 ? I18N.get(textSizeNames[std::min<uint8_t>(SETTINGS.statusBarTextSize, 2)])
                            : ">";
+    } else if (i >= templateBase()) {
+      const auto col = static_cast<StatusBarTemplateStore::Column>(i - templateBase());
+      row.label = col == StatusBarTemplateStore::Left     ? tr(STR_SB_LEFT)
+                  : col == StatusBarTemplateStore::Center ? tr(STR_SB_CENTER)
+                                                          : tr(STR_SB_RIGHT);
+      const std::string& tpl = STATUS_BAR_TEMPLATES.get(selectedPosition(), col);
+      values[i] = tpl.empty() ? tr(STR_SB_DEFAULT) : tpl;
+      if (values[i].size() > 14) values[i] = values[i].substr(0, 13) + "...";
+      row.value = values[i].c_str();
+      if (col == StatusBarTemplateStore::Left) row.sectionHeading = tr(STR_SB_CUSTOM_TEXT);
     } else {
       const int item = i;
       if (item <= SLOT_RIGHT_3) {
@@ -612,6 +639,10 @@ void StatusBarSettingsActivity::render(RenderLock&&) {
     content.timeLeftBook = "3h 40m";
     content.timeLeftChapter = "1h 20m";
     content.previewClock = "12:34";
+    content.author = "A. Writer";
+    content.sessionSeconds = 18 * 60;
+    content.bookReadSeconds = 4 * 3600 + 12 * 60;
+    content.todaySeconds = 52 * 60;
     content.previewOriginY = previewOriginY;
     const auto displayConfig = SETTINGS.displayStatusBar.asReaderConfig();
     GUI.drawReaderStatusBar(renderer, position, content, displayContext ? &displayConfig : nullptr);

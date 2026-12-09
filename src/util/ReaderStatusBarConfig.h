@@ -27,6 +27,10 @@ enum class ReaderStatusBarItem : uint8_t {
   Date,
   ChapterProgressPercentage,
   Count,
+  // Never stored: drawn in place of a slot that has a custom template (see StatusBarTemplateStore).
+  CustomLeft = 64,
+  CustomCenter,
+  CustomRight,
 };
 
 constexpr bool validReaderStatusBarItemValue(const int value, const bool clockAvailable) {

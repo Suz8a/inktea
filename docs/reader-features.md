@@ -425,3 +425,12 @@ Examples include:
 - Quick access to Controls from the Reader Menu's **Settings** tab
 
 For the full controls reference, see [Controls](./controls.md).
+
+## Custom Status Bar Text
+
+Settings → Reader → Status Bars → Top / Bottom Status Bar → **Custom Text** has a Left, Center and Right template per bar. A template replaces that side's normal items; leave it empty (`Default`) to keep them. Templates are saved in `/.crosspoint/status-bar-templates.txt`.
+
+- `%token` inserts a value: `%title %author %chap_title %page_num %page_count %chap_page %chap_pages %book_pct %chap_pct %book_read_time %session_time %time_today %book_time_left %chap_time_left %time %date %batt`. `%%` is a literal percent sign.
+- `[if:condition]…[else]…[/if]` shows text only when the condition holds. Conditions compare a variable with a number (`< <= = != >= >`) and combine with `not`, `and`, `or`: `[if:batt<20 and session_min>30]…[/if]`. Variables: `batt book_pct chap_pct page_num page_count chap_page chap_pages session_min today_min book_min`. A bare name is true when it is available and not zero.
+- Values that are unavailable (for example reading time with Track Reading Stats off) show nothing and make conditions on them false.
+- Horizontal EPUB reading only for now.

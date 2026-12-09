@@ -1,4 +1,5 @@
 #include "EpubReaderActivity.h"
+#include "util/StatusBarTemplateStore.h"
 
 #include <Arduino.h>
 #include <BidiUtils.h>
@@ -9375,8 +9376,11 @@ void EpubReaderActivity::renderStatusBar(const bool onlyChapterCountBars) const 
   };
   const bool drawTop = shouldDraw(topBar);
   const bool drawBottom = shouldDraw(bottomBar);
+  // A custom template can use any value, so it makes every value available.
+  const bool customTop = drawTop && STATUS_BAR_TEMPLATES.anyFor(ReaderStatusBarPosition::Top);
+  const bool customBottom = drawBottom && STATUS_BAR_TEMPLATES.anyFor(ReaderStatusBarPosition::Bottom);
   const auto uses = [&](const ReaderStatusBarItem item) {
-    return (drawTop && topBar.contains(item)) || (drawBottom && bottomBar.contains(item));
+    return customTop || customBottom || (drawTop && topBar.contains(item)) || (drawBottom && bottomBar.contains(item));
   };
 
   uint32_t referencePage = 0;
@@ -9455,6 +9459,18 @@ void EpubReaderActivity::renderStatusBar(const bool onlyChapterCountBars) const 
                                     formatTimeLeftLabel(chapterTime, sizeof(chapterTime), false)
                                 ? chapterTime
                                 : nullptr;
+  if ((customTop || customBottom) && !activeFootnotePreview) {
+    content.author = epub->getAuthor().c_str();
+    content.sessionSeconds = static_cast<int32_t>(std::min<uint32_t>(sessionReadingSeconds, INT32_MAX));
+    content.bookReadSeconds = static_cast<int32_t>(
+        std::min<uint64_t>(static_cast<uint64_t>(stats.totalReadingSeconds) + sessionReadingSeconds, INT32_MAX));
+    ReadingStatsDateTime now;
+    uint32_t todaySeconds = 0;
+    if (getCurrentLocalDailyReadingDateTime(now) &&
+        DailyReadingStats::secondsFor(readingStatsDayIndex(now.date), todaySeconds)) {
+      content.todaySeconds = static_cast<int32_t>(std::min<uint32_t>(todaySeconds, INT32_MAX));
+    }
+  }
   content.bookmarked = bookmarked;
   content.showProgress = !activeFootnotePreview;
   content.pageCountEstimated = pageCountEstimated;
