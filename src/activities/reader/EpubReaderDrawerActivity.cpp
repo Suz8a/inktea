@@ -1,5 +1,8 @@
 #include "EpubReaderDrawerActivity.h"
 
+#include "FavoriteBooksStore.h"
+#include "components/icons/favoriteIcons.h"
+
 #include <Epub/Page.h>
 #include <FontCacheManager.h>
 #include <FreeInkUIIcon.h>
@@ -474,6 +477,8 @@ const freeink::Icon* drawerRowIcon(const ReaderDrawerCatalogItem row) {
       return &icon_ik_indexing_method_24;
     case Item::ToggleCompleted:
       return &icon_ik_mark_as_finished_24;
+    case Item::ToggleFavorite:
+      return &icon_favorite_star_24;
     case Item::ResetReadingPace:
     case Item::ResetBookReaderSettings:
       return &icon_ik_refresh_24;
@@ -2113,6 +2118,9 @@ void EpubReaderDrawerActivity::activateRow(const RowId row) {
       isBookCompleted = !isBookCompleted;
       closeAndReturn(false, EpubReaderMenuAction::TOGGLE_COMPLETED);
       return;
+    case RowId::ToggleFavorite:
+      closeAndReturn(false, EpubReaderMenuAction::TOGGLE_FAVORITE);
+      return;
     case RowId::TrackBookStats:
       closeAndReturn(false, EpubReaderMenuAction::TOGGLE_BOOK_STATS_TRACKING, true);
       return;
@@ -3525,6 +3533,8 @@ const char* EpubReaderDrawerActivity::rowLabel(const RowId row) const {
       return tr(STR_INDEXING_METHOD);
     case RowId::ToggleCompleted:
       return isBookCompleted ? tr(STR_MARK_UNFINISHED) : tr(STR_MARK_FINISHED);
+    case RowId::ToggleFavorite:
+      return FAVORITE_BOOKS.contains(epub->getPath()) ? tr(STR_REMOVE_FROM_FAVORITES) : tr(STR_ADD_TO_FAVORITES);
     case RowId::TrackBookStats:
       return tr(STR_TRACK_READING_STATS);
     case RowId::Controls:
@@ -3742,6 +3752,7 @@ bool EpubReaderDrawerActivity::rowShowsNavigationCaret(const RowId row) const {
   switch (row) {
     case RowId::BookmarkToggle:
     case RowId::ToggleCompleted:
+    case RowId::ToggleFavorite:
     case RowId::Screenshot:
     case RowId::DisplayQr:
     case RowId::Lookup:
