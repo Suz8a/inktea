@@ -159,6 +159,8 @@ const freeink::Icon* homeIcon(const UIIcon icon, bool& small) {
       return &icon_ik_file_transfer_32;
     case UIIcon::Settings:
       return &icon_ik_settings_32;
+    case UIIcon::BookmarkIcon:  // Bookmarks / Clippings row: a 32 px glyph like the other Home rows
+      return &icon_ik_tab_bookmark_32;
     default:
       break;
   }
@@ -166,8 +168,6 @@ const freeink::Icon* homeIcon(const UIIcon icon, bool& small) {
   switch (icon) {
     case UIIcon::Plugins:
       return &icon_ik_plugins_24;
-    case UIIcon::BookmarkIcon:
-      return &icon_ik_saved_24;
     case UIIcon::Recent:
       return &icon_ik_recently_opened_view_24;
     case UIIcon::Book:
