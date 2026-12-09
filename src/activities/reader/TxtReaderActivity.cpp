@@ -25,6 +25,7 @@
 #include "SdCardFontSystem.h"
 #include "activities/boot_sleep/SleepCoverAssets.h"
 #include "components/UITheme.h"
+#include "components/themes/inktea/InkteaTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -40,6 +41,11 @@ int getReaderLineHeight(const GfxRenderer& renderer, const int fontId) {
 }
 
 void drawToast(const GfxRenderer& renderer, const char* msg) {
+  if (UITheme::isInktea()) {
+    InkteaTheme::drawNoticeMessage(renderer, msg);
+    renderer.displayBuffer();
+    return;
+  }
   constexpr int toastPadX = 20;
   constexpr int toastPadY = 12;
   const bool toastBackgroundBlack = ReaderUtils::readerForegroundBlack();

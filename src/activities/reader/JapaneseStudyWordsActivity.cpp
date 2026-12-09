@@ -12,6 +12,7 @@
 #include "FilenameFontSystem.h"
 #include "MappedInputManager.h"
 #include "activities/util/ConfirmationActivity.h"
+#include "components/ButtonFocus.h"
 #include "components/CompactHeader.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
@@ -201,6 +202,7 @@ int JapaneseStudyWordsActivity::drawWrapped(const int fontId, const std::string&
 
 void JapaneseStudyWordsActivity::render(RenderLock&&) {
   renderer.clearScreen();
+  const bool inktea = UITheme::isInktea();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int hintReserve = UITheme::getButtonHintsReserve(renderer);
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, hintReserve > 0, false);
@@ -265,7 +267,9 @@ void JapaneseStudyWordsActivity::render(RenderLock&&) {
       renderer.drawText(UI_10_FONT_ID, x + 8, rowY + kRowPad + titleH,
                         renderer.truncatedText(UI_10_FONT_ID, word.meaning.c_str(), width - 16).c_str());
       renderer.drawLine(x, rowY + rowH - 1, x + width, rowY + rowH - 1);
-      if (!mappedInput.hasTouchHardware() && top_ + i == selected_)
+      if (inktea && ButtonFocus::shown() && top_ + i == selected_)
+        renderer.drawRoundedRect(x, rowY, width, rowH - 2, 3, 8, true);  // inktea 3 px focus frame
+      else if (!inktea && !mappedInput.hasTouchHardware() && top_ + i == selected_)
         renderer.drawRect(x, rowY, width, rowH - 2, 2, true);
     }
     char position[32];
@@ -277,8 +281,14 @@ void JapaneseStudyWordsActivity::render(RenderLock&&) {
   }
 
   if (buttonLabel) {
-    const bool focused = !mappedInput.hasTouchHardware() && (detail_ || selected_ == count);
-    renderer.drawRoundedRect(button_.x, button_.y, button_.width, button_.height, focused ? 4 : 2, 6, true);
+    if (inktea) {
+      // inktea button: 2 px frame, radius 12; the 3 px focus frame only after a button press.
+      const bool focused = ButtonFocus::shown() && (detail_ || selected_ == count);
+      renderer.drawRoundedRect(button_.x, button_.y, button_.width, button_.height, focused ? 3 : 2, 12, true);
+    } else {
+      const bool focused = !mappedInput.hasTouchHardware() && (detail_ || selected_ == count);
+      renderer.drawRoundedRect(button_.x, button_.y, button_.width, button_.height, focused ? 4 : 2, 6, true);
+    }
     const int labelW = renderer.getTextWidth(UI_12_FONT_ID, buttonLabel, EpdFontFamily::BOLD);
     renderer.drawText(UI_12_FONT_ID, button_.x + (button_.width - labelW) / 2,
                       button_.y + (button_.height - titleH) / 2, buttonLabel, true, EpdFontFamily::BOLD);

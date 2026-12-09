@@ -325,9 +325,15 @@ void FrontlightTimePickerActivity::render(RenderLock&&) {
 
   auto drawField = [&](const char* text, const Rect& rect, const Field field) {
     const bool selected = field == activeField;
-    renderer.fillRectDither(rect.x, rect.y, rect.width, rect.height, selected ? Color::LightGray : Color::White);
-    renderer.drawRect(rect.x, rect.y, rect.width, rect.height, true);
-    if (selected) renderer.drawRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2, true);
+    if (UITheme::isInktea()) {
+      // inktea: white fields with a 1 px frame; the field being edited gets the 3 px frame, never a gray fill.
+      renderer.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 12, Color::White);
+      renderer.drawRoundedRect(rect.x, rect.y, rect.width, rect.height, selected ? 3 : 1, 12, true);
+    } else {
+      renderer.fillRectDither(rect.x, rect.y, rect.width, rect.height, selected ? Color::LightGray : Color::White);
+      renderer.drawRect(rect.x, rect.y, rect.width, rect.height, true);
+      if (selected) renderer.drawRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2, true);
+    }
     const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, text, EpdFontFamily::BOLD);
     renderer.drawText(UI_12_FONT_ID, rect.x + (rect.width - textWidth) / 2, layout.textY, text, true,
                       EpdFontFamily::BOLD);

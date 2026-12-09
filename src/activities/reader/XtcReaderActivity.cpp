@@ -36,6 +36,7 @@
 #include "activities/boot_sleep/SleepCoverAssets.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
+#include "components/themes/inktea/InkteaTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
@@ -50,6 +51,11 @@ std::string confirmationHeading(const StrId actionLabelId) {
 }
 
 void drawToast(const GfxRenderer& renderer, const char* msg) {
+  if (UITheme::isInktea()) {
+    InkteaTheme::drawNoticeMessage(renderer, msg);
+    renderer.displayBuffer();
+    return;
+  }
   constexpr int toastPadX = 20;
   constexpr int toastPadY = 12;
   const bool toastBackgroundBlack = ReaderUtils::readerForegroundBlack();
