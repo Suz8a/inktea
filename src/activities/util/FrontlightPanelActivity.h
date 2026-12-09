@@ -12,6 +12,9 @@
 #include "util/ButtonNavigator.h"
 
 struct Rect;
+namespace freeink {
+struct Icon;
+}
 
 // Frontlight quick panel (boards with a frontlight + home key, e.g. X4 Pro).
 // Opened globally by the top-edge down-swipe: a top-anchored drop-down (only the
@@ -67,6 +70,12 @@ class FrontlightPanelActivity final : public Activity {
   void buildPanelScreen(UiApp::ScreenType& screen);
   void addStepSlider(UiApp::ScreenType& screen, const freeink::ui::Rect& row, uint8_t value,
                      freeink::ui::ActionId sliderAction, freeink::ui::ActionId stepAction);
+  // inktea theme (top panel design A5).
+  void addInkteaStepSlider(UiApp::ScreenType& screen, const freeink::ui::Rect& row, uint8_t value,
+                           freeink::ui::ActionId sliderAction, freeink::ui::ActionId stepAction);
+  void drawInkteaLabel(UiApp::ScreenType& screen, const freeink::ui::Rect& rect, const freeink::Icon& icon,
+                       const char* text);
+  void drawInkteaActionTiles(UiApp::ScreenType& screen, const freeink::ui::Rect& actionBar, bool showStats);
   Rect homeButtonRect() const;
   // Height of the drop-down, derived from the content it holds (header +
   // sliders + toggle). Same layout math as buildPanelScreen so the frame,
