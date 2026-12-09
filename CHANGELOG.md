@@ -15,6 +15,10 @@
 - **Settings → System version line** now reads "inktea X.Y.Z" instead of "CrossInk X.Y.Z", and local builds report 2.4.0 instead of the stale 2.1.0.
 - **Home Bookmarks / Clippings row** in the inktea theme uses a 32 px bookmark icon, the same size as the other Home rows (it was a smaller check mark).
 
+### Fixed
+
+- **Leaving Settings after a tap** in the inktea theme: after tapping a setting (or opening and closing a sub-screen), one Back press or Back swipe on the main Settings page returns Home. It used to take two, because the first one only moved an invisible cursor to the tabs.
+
 ## [2.3.1] - 2026-12-08
 
 Faster waking into a book and a cleaner boot screen, for the Xteink X4 Pro.
