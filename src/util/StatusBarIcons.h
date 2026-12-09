@@ -12,6 +12,9 @@ class GfxRenderer;
 namespace StatusBarIcons {
 
 constexpr char ICON_MARKER = '\x01';
+// "[light]" / "[/light]" in a template evaluate to these; text and icons between them draw as light dotted gray.
+constexpr char LIGHT_ON = '\x02';
+constexpr char LIGHT_OFF = '\x03';
 
 enum Id : uint8_t { Book, Bookmark, Clock, Battery, Hourglass, Page, Calendar, Chart, Count };
 

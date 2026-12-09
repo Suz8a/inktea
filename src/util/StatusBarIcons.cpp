@@ -102,22 +102,36 @@ int iconSizeFor(const GfxRenderer& renderer, const int fontId) {
 }
 
 namespace {
-// Calls onText(begin, len) and onIcon(id) in order.
-template <typename TextFn, typename IconFn>
-void walk(const char* text, TextFn onText, IconFn onIcon) {
+// Calls onText(begin, len), onIcon(id) and onLight(on) in order.
+template <typename TextFn, typename IconFn, typename LightFn>
+void walk(const char* text, TextFn onText, IconFn onIcon, LightFn onLight) {
   const char* run = text;
   const char* p = text;
   while (*p) {
-    if (*p == ICON_MARKER && p[1] >= 'A' && p[1] < 'A' + Count) {
+    const bool icon = *p == ICON_MARKER && p[1] >= 'A' && p[1] < 'A' + Count;
+    const bool light = *p == LIGHT_ON || *p == LIGHT_OFF;
+    if (icon || light) {
       if (p > run) onText(run, static_cast<size_t>(p - run));
-      onIcon(p[1] - 'A');
-      p += 2;
+      if (icon) {
+        onIcon(p[1] - 'A');
+        p += 2;
+      } else {
+        onLight(*p == LIGHT_ON);
+        ++p;
+      }
       run = p;
     } else {
       ++p;
     }
   }
   if (p > run) onText(run, static_cast<size_t>(p - run));
+}
+
+// Light text: erase every other pixel of the drawn area, leaving a dotted gray.
+void lighten(const GfxRenderer& renderer, const int x, const int y, const int w, const int h, const bool black) {
+  for (int py = y; py < y + h; ++py) {
+    for (int px = x + ((py - y) & 1); px < x + w; px += 2) renderer.drawPixel(px, py, !black);
+  }
 }
 }  // namespace
 
@@ -129,32 +143,38 @@ int measure(const GfxRenderer& renderer, const int fontId, const char* text) {
       [&](const char* begin, const size_t len) {
         width += renderer.getTextWidth(fontId, std::string(begin, len).c_str());
       },
-      [&](const int) { width += icon + kGap; });
+      [&](const int) { width += icon + kGap; }, [](const bool) {});
   return width;
 }
 
 int drawSegments(const GfxRenderer& renderer, const int fontId, const int x, const int y, const char* text,
                  const bool black) {
   int cursor = x;
+  bool light = false;
   const int icon = iconSizeFor(renderer, fontId);
-  const int iconY = y + (renderer.getLineHeight(fontId) - icon) / 2;
+  const int lineHeight = renderer.getLineHeight(fontId);
+  const int iconY = y + (lineHeight - icon) / 2;
   walk(
       text,
       [&](const char* begin, const size_t len) {
         const std::string part(begin, len);
         renderer.drawText(fontId, cursor, y, part.c_str(), black);
-        cursor += renderer.getTextWidth(fontId, part.c_str());
+        const int width = renderer.getTextWidth(fontId, part.c_str());
+        if (light) lighten(renderer, cursor, y, width, lineHeight, black);
+        cursor += width;
       },
       [&](const int id) {
         draw(renderer, id, cursor, iconY, icon, black);
+        if (light) lighten(renderer, cursor, iconY, icon, icon, black);
         cursor += icon + kGap;
-      });
+      },
+      [&](const bool on) { light = on; });
   return cursor - x;
 }
 
 std::string withoutIcons(const char* text) {
   std::string out;
-  walk(text, [&](const char* begin, const size_t len) { out.append(begin, len); }, [](const int) {});
+  walk(text, [&](const char* begin, const size_t len) { out.append(begin, len); }, [](const int) {}, [](const bool) {});
   return out;
 }
 
