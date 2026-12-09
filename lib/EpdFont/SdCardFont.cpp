@@ -89,6 +89,71 @@ uint32_t glyphScanKey(const char* path, const uint32_t fileSize, const uint32_t 
   return fnv1a::hash(&writeTime, sizeof(writeTime), key);
 }
 
+// RAM forgets on sleep, so the results are also kept on the card, newest last. A few entries cover the
+// sizes of the families in use. A stale entry cannot match a changed file (the key covers it), a damaged
+// one fails its check, and a value too small for a glyph is rejected when that glyph is read.
+constexpr char GLYPH_SCAN_FILE[] = "/.crosspoint/font-scans.bin";
+constexpr size_t STORED_GLYPH_SCANS = 24;
+struct StoredGlyphScan {
+  uint32_t key;
+  uint16_t bitmapBytes;
+  uint16_t check;
+};
+static_assert(sizeof(StoredGlyphScan) == 8);
+
+uint16_t glyphScanCheck(const uint32_t key, const uint16_t bitmapBytes) {
+  return static_cast<uint16_t>(fnv1a::hash(&bitmapBytes, sizeof(bitmapBytes), fnv1a::hash(&key, sizeof(key))));
+}
+
+size_t readStoredGlyphScans(StoredGlyphScan (&entries)[STORED_GLYPH_SCANS]) {
+  HalFile file;
+  if (!Storage.exists(GLYPH_SCAN_FILE) || !Storage.openFileForRead("SDCF", GLYPH_SCAN_FILE, file)) return 0;
+  const int bytes = file.read(entries, sizeof(entries));
+  file.close();
+  return bytes > 0 ? static_cast<size_t>(bytes) / sizeof(StoredGlyphScan) : 0;
+}
+
+bool findStoredGlyphScan(const uint32_t key, uint16_t& bitmapBytes) {
+  StoredGlyphScan entries[STORED_GLYPH_SCANS];
+  const size_t count = readStoredGlyphScans(entries);
+  for (size_t i = 0; i < count; ++i) {
+    const StoredGlyphScan& entry = entries[i];
+    if (entry.key != key || entry.bitmapBytes > CONTENT_BITMAP_BYTES ||
+        entry.check != glyphScanCheck(key, entry.bitmapBytes)) {
+      continue;
+    }
+    bitmapBytes = entry.bitmapBytes;
+    return true;
+  }
+  return false;
+}
+
+void storeGlyphScan(const uint32_t key, const uint16_t bitmapBytes) {
+  StoredGlyphScan entries[STORED_GLYPH_SCANS];
+  size_t count = readStoredGlyphScans(entries);
+  // Drop an older entry for this key, then the oldest one if the list is full.
+  count = static_cast<size_t>(
+      std::remove_if(entries, entries + count, [key](const StoredGlyphScan& e) { return e.key == key; }) - entries);
+  if (count == STORED_GLYPH_SCANS) {
+    std::copy(entries + 1, entries + count, entries);
+    --count;
+  }
+  entries[count++] = {key, bitmapBytes, glyphScanCheck(key, bitmapBytes)};
+  HalFile file;
+  if (!Storage.openFileForWrite("SDCF", GLYPH_SCAN_FILE, file)) {
+    LOG_ERR("SDCF", "Cannot save the font scan; it will run again after sleep");
+    return;
+  }
+  const size_t bytes = count * sizeof(StoredGlyphScan);
+  if (file.write(entries, bytes) != bytes) LOG_ERR("SDCF", "Short write of the font scan");
+  file.close();
+}
+
+void rememberGlyphScanInRam(const uint32_t key, const uint16_t bitmapBytes) {
+  const uint8_t slot = glyphScanNext.fetch_add(1, std::memory_order_relaxed) % GLYPH_SCAN_SLOTS;
+  glyphScanCache[slot].store((uint64_t(key) << 32) | (1u << 16) | bitmapBytes, std::memory_order_relaxed);
+}
+
 // Slots hold (key << 32) | (1 << 16) | bitmapBytes; zero is empty.
 bool findGlyphScan(const uint32_t key, uint16_t& bitmapBytes) {
   for (const auto& slot : glyphScanCache) {
@@ -98,12 +163,14 @@ bool findGlyphScan(const uint32_t key, uint16_t& bitmapBytes) {
       return true;
     }
   }
-  return false;
+  if (!findStoredGlyphScan(key, bitmapBytes)) return false;
+  rememberGlyphScanInRam(key, bitmapBytes);
+  return true;
 }
 
 void rememberGlyphScan(const uint32_t key, const uint16_t bitmapBytes) {
-  const uint8_t slot = glyphScanNext.fetch_add(1, std::memory_order_relaxed) % GLYPH_SCAN_SLOTS;
-  glyphScanCache[slot].store((uint64_t(key) << 32) | (1u << 16) | bitmapBytes, std::memory_order_relaxed);
+  rememberGlyphScanInRam(key, bitmapBytes);
+  storeGlyphScan(key, bitmapBytes);
 }
 
 // Allocation-free description of the compact interval table for one style.
