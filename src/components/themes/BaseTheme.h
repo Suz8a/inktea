@@ -54,6 +54,11 @@ struct ReaderStatusBarContent {
   const char* timeLeftChapter = nullptr;
   const char* previewClock = nullptr;
   const char* autoTurnLabel = nullptr;
+  // For custom status bar templates; negative or null = unknown.
+  const char* author = nullptr;
+  int32_t sessionSeconds = -1;
+  int32_t bookReadSeconds = -1;
+  int32_t todaySeconds = -1;
   bool bookmarked = false;
   bool showProgress = true;
   bool pageCountEstimated = false;
