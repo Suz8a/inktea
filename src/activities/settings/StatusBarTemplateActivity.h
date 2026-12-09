@@ -34,8 +34,8 @@ class StatusBarTemplateActivity final : public Activity {
   bool handleHomeGesture() override;
 
  private:
-  enum Row { ROW_EDIT, ROW_PREVIEW, ROW_ADD_TOKEN, ROW_ADD_CONDITION, ROW_CLEAR, ROW_COUNT };
-  enum class Step : uint8_t { None, PickGroup, PickToken, PickConditionVar, PickOperator, EnterValue, EnterText };
+  enum Row { ROW_EDIT, ROW_ADD_TOKEN, ROW_ADD_CONDITION, ROW_CLEAR, ROW_COUNT };
+  enum class Step : uint8_t { None, PickGroup, PickIcon, PickToken, PickConditionVar, PickOperator, EnterValue, EnterText };
 
   ReaderStatusBarPosition position;
   StatusBarTemplateStore::Column column;

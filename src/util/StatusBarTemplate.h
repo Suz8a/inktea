@@ -37,7 +37,8 @@ struct Token {
   uint8_t group;  // Index into groupLabel().
 };
 
-constexpr int GROUP_COUNT = 6;
+constexpr int GROUP_COUNT = 7;
+constexpr int ICON_GROUP = 6;  // Icons are picked from their own screen, not the token list.
 StrId groupLabel(int group);
 int tokenCount();
 const Token& token(int index);
