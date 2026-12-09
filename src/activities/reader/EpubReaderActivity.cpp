@@ -1,10 +1,12 @@
 #include "EpubReaderActivity.h"
-#include "util/StatusBarTemplateStore.h"
 
 #include <Arduino.h>
 #include <BidiUtils.h>
 #include <BookKey.h>
 #include <ComplexShaper.h>
+
+#include "FavoriteBooksStore.h"
+#include "util/StatusBarTemplateStore.h"
 #if !CROSSINK_SCALABLE_FONTS
 #include <DropCapStrikeCache.h>
 #endif
@@ -1553,7 +1555,7 @@ BookReaderSettingsData loadBookReaderSettingsFile(const std::string& cachePath,
                                : version == PRE_PUBLISHER_FONTS_READER_SETTINGS_FILE_VERSION   ? (1U << 21) - 1
                                : version == PRE_TEXT_DARKNESS_READER_SETTINGS_FILE_VERSION     ? (1U << 22) - 1
                                : version == PRE_TWO_TONE_AA_READER_SETTINGS_FILE_VERSION       ? (1U << 23) - 1
-                               : version == PRE_RULED_LINES_READER_SETTINGS_FILE_VERSION ? (1U << 24) - 1
+                               : version == PRE_RULED_LINES_READER_SETTINGS_FILE_VERSION       ? (1U << 24) - 1
                                                                                          : ALL_READER_SETTING_OVERRIDES;
     ok = readU32(file, overrideMask) && (overrideMask & ~validMask) == 0;
     if (version == PRE_IMAGE_GRAYSCALE_READER_SETTINGS_FILE_VERSION) {
@@ -1784,9 +1786,10 @@ bool EpubReaderActivity::resetBookReaderSettings(const std::string& filePath) {
 }
 
 float EpubReaderActivity::getCurrentBookProgressPercent(float unavailable) const {
-  if (verticalChapter && !activeFootnotePreview && epub && verticalChapter->pageCount() > 0 && epub->getBookSize() > 0) {
-    const float read = static_cast<float>(verticalChapter->currentPage) /
-                       static_cast<float>(verticalChapter->pageCount());
+  if (verticalChapter && !activeFootnotePreview && epub && verticalChapter->pageCount() > 0 &&
+      epub->getBookSize() > 0) {
+    const float read =
+        static_cast<float>(verticalChapter->currentPage) / static_cast<float>(verticalChapter->pageCount());
     return epub->calculateProgress(currentSpineIndex, read) * 100.0f;
   }
   const int totalPages = section ? section->estimatedTotalPages() : 0;
@@ -2342,8 +2345,7 @@ bool EpubReaderActivity::isAtOrPastCompletionTrigger() const {
 
 bool EpubReaderActivity::shouldQueueCompletionPromptOnChapterExit() const {
   if (completionPromptShown || completionPromptQueued || stats.isCompleted || activeFootnotePreview ||
-      !pendingFootnotePreviewAnchor.empty() || !completionTriggerCrossed || !epub ||
-      completionTriggerSpineIndex < 0) {
+      !pendingFootnotePreviewAnchor.empty() || !completionTriggerCrossed || !epub || completionTriggerSpineIndex < 0) {
     return false;
   }
   if (!verticalChapter && (!section || section->pageCount == 0 || section->isBuilding() || section->isPartial())) {
@@ -3157,7 +3159,7 @@ void EpubReaderActivity::openReaderMenu() {
       }
       if (menu->reopenDrawer &&
           (action == EpubReaderMenuAction::BOOKMARK_TOGGLE || action == EpubReaderMenuAction::TOGGLE_COMPLETED ||
-           action == EpubReaderMenuAction::RESET_READING_PACE ||
+           action == EpubReaderMenuAction::TOGGLE_FAVORITE || action == EpubReaderMenuAction::RESET_READING_PACE ||
            action == EpubReaderMenuAction::TOGGLE_BOOK_STATS_TRACKING)) {
         openReaderMenu();
       }
@@ -5032,6 +5034,14 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
       const bool markCompleted = !stats.isCompleted;
       setBookCompleted(markCompleted);
       showCompletedFeedback(markCompleted);
+      requestUpdate();
+      break;
+    }
+    case EpubReaderMenuAction::TOGGLE_FAVORITE: {
+      const bool wasFavorite = FAVORITE_BOOKS.contains(epub->getPath());
+      const bool isFavorite = FAVORITE_BOOKS.toggle(epub->getPath());
+      LOG_INF("ERS", "Favorite %s: %s", isFavorite ? "added" : (wasFavorite ? "removed" : "full"),
+              epub->getPath().c_str());
       requestUpdate();
       break;
     }
@@ -10212,7 +10222,7 @@ bool EpubReaderActivity::useVerticalText() const {
 }
 
 void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marginTop, const int marginRight,
-                                           const uint16_t viewportWidth, const uint16_t viewportHeight) {
+                                            const uint16_t viewportWidth, const uint16_t viewportHeight) {
   const int fontId = SETTINGS.getReaderFontId();
   // The layout depends on which font at which size, not on the renderer id it has today: reloading
   // the same font (after a lookup used the dictionary font) gives it a new id, and must not lay the
