@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Changed
+
+- The inktea boot screen no longer prints the version number. It is still shown in Settings and About.
+
 ### Fixed
 
 - Waking into a book, and opening the first book after a restart, is faster with a large SD-card reading font such as one that includes Japanese. The check of its heading and footnote sizes is now saved on the card instead of repeated after every sleep.
