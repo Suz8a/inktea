@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- Waking into a book, and opening the first book after a restart, is faster with a large SD-card reading font such as one that includes Japanese. The check of its heading and footnote sizes is now saved on the card instead of repeated after every sleep.
+
 ## [2.3.0] - 2026-12-08
 
 CrossInk's latest changes, a Title Size setting, faster waking, and fixes for statistics and dictionary pop-ups, for the Xteink X4 Pro.
