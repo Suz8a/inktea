@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "BookTitleStore.h"
 #include "BookmarkStore.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
@@ -271,6 +272,7 @@ void promptRenameFile(Activity& owner, GfxRenderer& renderer, MappedInputManager
     ImageFolderIndex::invalidateForPath(newPath.c_str());
     sdFontSystem.markRegistryDirtyForPath(fullPath.c_str());
     sdFontSystem.markRegistryDirtyForPath(newPath.c_str());
+    BOOK_TITLES.move(fullPath, newPath);
     onRenamed(newPath);
   });
 }
@@ -357,6 +359,8 @@ bool canSendNearby(const std::string& path) {
 }
 
 void clearFileMetadata(const std::string& fullPath) {
+  BOOK_TITLES.remove(fullPath);
+  FAVORITE_BOOKS.remove(fullPath);
   if (FsHelpers::hasEpubExtension(fullPath)) {
     Epub(fullPath, "/.crosspoint").clearCache();
     BookmarkStore::deleteForFilePath(fullPath, "epub");

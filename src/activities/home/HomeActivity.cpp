@@ -28,6 +28,7 @@
 #include "../reader/BookStatsTracking.h"
 #include "../reader/EpubReaderUtils.h"
 #include "BookActions.h"
+#include "BookTitleStore.h"
 #include "BookmarkStore.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
@@ -39,6 +40,7 @@
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
 #include "activities/util/ConfirmationActivity.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "components/ButtonFocus.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
@@ -192,7 +194,14 @@ std::string loadEpubHighlightedChapterTitle(const RecentBook& book) {
 }
 
 void updateRecentBookCover(const RecentBook& book) {
-  if (!RECENT_BOOKS.updateBook(book.path, book.title, book.author, book.coverBmpPath, book.coverState)) {
+  std::string storedTitle = book.title;
+  for (const RecentBook& stored : RECENT_BOOKS.getBooks()) {
+    if (stored.path == book.path) {
+      storedTitle = stored.title;
+      break;
+    }
+  }
+  if (!RECENT_BOOKS.updateBook(book.path, storedTitle, book.author, book.coverBmpPath, book.coverState)) {
     LOG_ERR("HOME", "failed to update recent book metadata: %s", book.path.c_str());
   }
 }
@@ -552,6 +561,9 @@ void HomeActivity::loadRecentBooks(int maxBooks) {
     }
 
     ensureReusableCoverPath(book);
+    // Display-only: updateRecentBookCover() writes the stored title back, never the typed one.
+    const std::string& typedTitle = BOOK_TITLES.get(book.path);
+    if (!typedTitle.empty()) book.title = typedTitle;
     recentBooks.push_back(book);
   }
 }
@@ -1433,8 +1445,13 @@ void HomeActivity::showBookActionMenu(const int index) {
   }
   if (title.empty()) title = path.substr(path.find_last_of('/') + 1);
 
-  auto menu = makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, title,
-                                                           BookActions::buildFileActionItems(path));
+  auto items = BookActions::buildFileActionItems(path);
+  // Right after Rename (the first row): the Home-only title choices.
+  auto at = items.begin() + 1;
+  at = items.insert(at, {FileBrowserAction::EditHomeTitle, StrId::STR_EDIT_HOME_TITLE}) + 1;
+  at = items.insert(at, {FileBrowserAction::UseFileNameTitle, StrId::STR_USE_FILE_NAME_TITLE}) + 1;
+  if (BOOK_TITLES.has(path)) items.insert(at, {FileBrowserAction::ResetHomeTitle, StrId::STR_RESET_HOME_TITLE});
+  auto menu = makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, title, std::move(items));
   if (!menu) {
     LOG_ERR("HOME", "Cannot allocate book action menu");
     return;
@@ -1455,6 +1472,34 @@ void HomeActivity::showBookActionMenu(const int index) {
       case FileBrowserAction::Rename:
         BookActions::promptRenameFile(*this, renderer, mappedInput, path,
                                       [this](const std::string& newPath) { reloadAfterBookAction(newPath); });
+        break;
+      case FileBrowserAction::EditHomeTitle: {
+        auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EDIT_HOME_TITLE), title,
+                                                                 200, InputType::Text, 1);
+        if (!keyboard) {
+          LOG_ERR("HOME", "Cannot allocate title keyboard");
+          return;
+        }
+        startActivityForResult(std::move(keyboard), [this, path](const ActivityResult& typed) {
+          if (typed.isCancelled) return;
+          const auto* input = std::get_if<KeyboardResult>(&typed.data);
+          if (!input) return;
+          BOOK_TITLES.set(path, input->text);
+          reloadAfterBookAction(path);
+        });
+        break;
+      }
+      case FileBrowserAction::UseFileNameTitle: {
+        std::string name = path.substr(path.find_last_of('/') + 1);
+        const auto dot = name.rfind('.');
+        if (dot != std::string::npos && dot > 0) name.resize(dot);
+        BOOK_TITLES.set(path, utf8ComposeNfc(name));
+        reloadAfterBookAction(path);
+        break;
+      }
+      case FileBrowserAction::ResetHomeTitle:
+        BOOK_TITLES.remove(path);
+        reloadAfterBookAction(path);
         break;
       case FileBrowserAction::Delete: {
         auto confirm =
