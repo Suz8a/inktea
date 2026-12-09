@@ -176,6 +176,12 @@ void EpubReaderChapterSelectionActivity::buildChapterScreen(UiApp::ScreenType& s
     itemWindow[i] = fui::ListItem{};
     itemWindow[i].label = labelWindow[i].c_str();
     itemWindow[i].actionValue = static_cast<int16_t>(topIndex + static_cast<int>(i));
+    // Mark the chapter being read, even after the selection moves or the list is scrolled away from it.
+    if (topIndex + static_cast<int>(i) == currentTocIndex) {
+      static const fui::BitmapRef readingHere = fui::bitmapFromIcon(icon_ik_saved_bookmark_24);
+      itemWindow[i].bold = true;
+      itemWindow[i].valueIcon = &readingHere;
+    }
   }
 
   props.items = itemWindow.data();
