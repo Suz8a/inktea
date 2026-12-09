@@ -11,11 +11,9 @@
 #include <cmath>
 #include <cstring>
 
-#include "AppVersion.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "ImageFolderIndex.h"
-#include "components/UITheme.h"
 #include "fontIds.h"
 #include "images/InkteaLogo.h"
 
@@ -136,8 +134,6 @@ void drawDefaultBootLogo(const GfxRenderer& renderer) {
   renderer.drawIcon(InkteaLogo::Wordmark, (pageWidth - InkteaLogo::WordmarkWidth) / 2,
                     centreY + InkteaLogo::WordmarkFromCentreY, InkteaLogo::WordmarkWidth, InkteaLogo::WordmarkHeight);
   renderer.drawCenteredText(SMALL_FONT_ID, centreY + 228, tr(STR_BOOTING));
-  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer);
-  GUI.drawHelpText(renderer, Rect{safe.x, safe.y + safe.height - 30, safe.width, 30}, AppVersion::version());
 }
 
 }  // namespace
