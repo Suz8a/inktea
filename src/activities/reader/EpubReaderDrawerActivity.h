@@ -305,6 +305,10 @@ class EpubReaderDrawerActivity final : public Activity {
   void toggleSetting(RowId row);
   void adjustActiveSlider(int delta);
   void adjustButtonSlider(int direction);
+  // Slider panes that the physical buttons drive: always on button-only devices; on touch devices only under
+  // inktea, where the 3 px focus frame then follows ButtonFocus (shown after a button press, hidden after a touch).
+  bool buttonsDriveSliders(ReaderDrawerPane pane) const;
+  bool sliderFocusShown() const;
   void setActiveSliderPermille(int16_t permille);
   void appendKeypadDigit(char digit);
   void appendKeypadDecimalPoint();

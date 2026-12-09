@@ -40,6 +40,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "activities/util/OptionSelectionActivity.h"
 #include "components/UITheme.h"
+#include "components/themes/inktea/InkteaTheme.h"
 #include "fontIds.h"
 #include "sync/BookSyncFile.h"
 #include "sync/SyncPending.h"
@@ -587,14 +588,25 @@ void drawToast(const GfxRenderer& renderer, const char* msg, const char* detail)
     const int height = lineHeight * (1 + static_cast<int>(lines.size())) + detailGap + toastPadY * 2;
     const int x = left + (renderer.getScreenWidth() - left - right - width) / 2;
     const int y = top + (renderer.getScreenHeight() - top - bottom - height) / 2;
-    renderer.fillRect(x, y, width, height, true);
+    // inktea: white rounded notice card with a 2 px frame instead of a black box.
+    const bool inktea = UITheme::isInktea();
+    if (inktea) {
+      InkteaTheme::drawNoticeCard(renderer, Rect{x, y, width, height});
+    } else {
+      renderer.fillRect(x, y, width, height, true);
+    }
     const Rect textArea{x + toastPadX, y + toastPadY, textWidth, height - toastPadY * 2};
-    UITheme::drawCenteredText(renderer, textArea, UI_10_FONT_ID, y + toastPadY, title.c_str(), false);
+    UITheme::drawCenteredText(renderer, textArea, UI_10_FONT_ID, y + toastPadY, title.c_str(), inktea);
     int lineY = y + toastPadY + lineHeight + detailGap;
     for (const auto& line : lines) {
-      UITheme::drawCenteredText(renderer, textArea, UI_10_FONT_ID, lineY, line.c_str(), false);
+      UITheme::drawCenteredText(renderer, textArea, UI_10_FONT_ID, lineY, line.c_str(), inktea);
       lineY += lineHeight;
     }
+    renderer.displayBuffer();
+    return;
+  }
+  if (UITheme::isInktea()) {
+    InkteaTheme::drawNoticeMessage(renderer, msg);
     renderer.displayBuffer();
     return;
   }

@@ -12,6 +12,7 @@
 #include "MappedInputManager.h"
 #include "ReaderUtils.h"
 #include "VerticalPageUtils.h"
+#include "components/UITheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -301,8 +302,10 @@ void VerticalClipSelectionActivity::render(RenderLock&&) {
 
   int x = 0, y = 0, width = 0, height = 0;
   toolbarRect(x, y, width, height);
-  renderer.fillRoundedRect(x, y, width, height, kToolbarRadius, Color::White);
-  renderer.drawRoundedRect(x, y, width, height, 2, kToolbarRadius, true);
+  // inktea: the toolbar card uses the 16 px card radius.
+  const int toolbarRadius = UITheme::isInktea() ? 16 : kToolbarRadius;
+  renderer.fillRoundedRect(x, y, width, height, toolbarRadius, Color::White);
+  renderer.drawRoundedRect(x, y, width, height, 2, toolbarRadius, true);
   const char* labels[] = {tr(STR_HIGHLIGHT), tr(STR_LOOKUP_SHORT), tr(STR_CANCEL)};
   const int cell = width / 3;
   const int textY = y + (height - renderer.getLineHeight(UI_12_FONT_ID)) / 2;

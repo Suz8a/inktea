@@ -1512,20 +1512,36 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
     // use the full footer width for Save.
     renderer.drawLine(dialogX, footerY, dialogX + dialogW, footerY, true);
     const int labelY = footerY + (footerHeight - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
+    // inktea (framed option pop-ups): a focused Save gets the 3 px focus frame instead of a black fill.
+    const bool framedFocus = metrics.optionPopupFramed;
+    [[maybe_unused]] constexpr int kFooterFocusInset = 6;
 #if CROSSINK_APP_CAP_TOUCH
     if (gpio.hasTouch()) {
       const int dividerX = dialogX + dialogW / 2;
       renderer.drawLine(dividerX, footerY, dividerX, dialogY + dialogH, true);
-      if (saveFocused) renderer.fillRect(dividerX, footerY + 1, dialogX + dialogW - dividerX, footerHeight - 1, true);
+      if (saveFocused && framedFocus) {
+        if (focusVisible)
+          renderer.drawRoundedRect(dividerX + kFooterFocusInset, footerY + kFooterFocusInset,
+                                   dialogX + dialogW - dividerX - kFooterFocusInset * 2,
+                                   footerHeight - kFooterFocusInset * 2, 3, 12, true);
+      } else if (saveFocused) {
+        renderer.fillRect(dividerX, footerY + 1, dialogX + dialogW - dividerX, footerHeight - 1, true);
+      }
       renderer.drawText(UI_12_FONT_ID, dialogX + (dialogW / 2 - renderer.getTextWidth(UI_12_FONT_ID, leftLabel)) / 2,
                         labelY, leftLabel, true, EpdFontFamily::REGULAR);
       renderer.drawText(UI_12_FONT_ID, dividerX + (dialogW / 2 - renderer.getTextWidth(UI_12_FONT_ID, rightLabel)) / 2,
-                        labelY, rightLabel, !saveFocused, EpdFontFamily::BOLD);
+                        labelY, rightLabel, !saveFocused || framedFocus, EpdFontFamily::BOLD);
     } else {
 #endif
-      if (saveFocused) renderer.fillRect(dialogX, footerY + 1, dialogW, footerHeight - 1, true);
+      if (saveFocused && framedFocus) {
+        if (focusVisible)
+          renderer.drawRoundedRect(dialogX + kFooterFocusInset, footerY + kFooterFocusInset,
+                                   dialogW - kFooterFocusInset * 2, footerHeight - kFooterFocusInset * 2, 3, 12, true);
+      } else if (saveFocused) {
+        renderer.fillRect(dialogX, footerY + 1, dialogW, footerHeight - 1, true);
+      }
       renderer.drawText(UI_12_FONT_ID, dialogX + (dialogW - renderer.getTextWidth(UI_12_FONT_ID, rightLabel)) / 2,
-                        labelY, rightLabel, !saveFocused, EpdFontFamily::BOLD);
+                        labelY, rightLabel, !saveFocused || framedFocus, EpdFontFamily::BOLD);
 #if CROSSINK_APP_CAP_TOUCH
     }
 #endif

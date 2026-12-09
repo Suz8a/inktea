@@ -109,6 +109,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
+#include "components/themes/inktea/InkteaTheme.h"
 #include "util/JapaneseSentence.h"
 #include "util/ReadingLog.h"
 #if CROSSINK_APP_CAP_TOUCH
@@ -996,6 +997,11 @@ uint16_t resolveClippingJumpPage(Section& section, const Clipping& clipping, con
 }
 
 ToastRect computeToastRect(const GfxRenderer& renderer, const char* msg) {
+  if (UITheme::isInktea()) {
+    // The whole notice card, halo included, so the saved region restores every pixel it covers.
+    const Rect outer = InkteaTheme::noticeOuterRect(InkteaTheme::noticeMessageRect(renderer, msg));
+    return {outer.x, outer.y, outer.width, outer.height};
+  }
   constexpr int toastPadX = 20;
   constexpr int toastPadY = 12;
   const int msgW = renderer.getTextWidth(UI_10_FONT_ID, msg);
@@ -1008,6 +1014,10 @@ ToastRect computeToastRect(const GfxRenderer& renderer, const char* msg) {
 }
 
 void drawToastBuffer(const GfxRenderer& renderer, const char* msg) {
+  if (UITheme::isInktea()) {
+    InkteaTheme::drawNoticeMessage(renderer, msg);
+    return;
+  }
   constexpr int toastPadX = 20;
   constexpr int toastPadY = 12;
   const bool toastBackgroundBlack = ReaderUtils::readerForegroundBlack();

@@ -4,6 +4,7 @@
 #include <I18n.h>
 
 #include "MappedInputManager.h"
+#include "components/ButtonFocus.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -86,13 +87,17 @@ void StatusBarIconPickerActivity::render(RenderLock&&) {
   }
   for (int i = 0; i < StatusBarIcons::Count; ++i) {
     const Rect cell = cellRect(i);
-    const bool focused = i == selectedIndex && !mappedInput.hasTouchHardware();
+    const bool inktea = UITheme::isInktea();
+    const bool focused = i == selectedIndex && (inktea ? ButtonFocus::shown() : !mappedInput.hasTouchHardware());
     renderer.drawRoundedRect(cell.x, cell.y, cell.width, cell.height, focused ? 3 : 1, 12, true);
-    constexpr int iconSize = 28;
-    StatusBarIcons::draw(renderer, i, cell.x + (cell.width - iconSize) / 2, cell.y + 10, iconSize);
+    // inktea draws icons at 24 px, centered in the 28 px slot so the names stay where they were.
+    constexpr int iconSlot = 28;
+    const int iconSize = inktea ? 24 : iconSlot;
+    const int iconY = cell.y + 10 + (iconSlot - iconSize) / 2;
+    StatusBarIcons::draw(renderer, i, cell.x + (cell.width - iconSize) / 2, iconY, iconSize);
     const char* name = I18N.get(StatusBarIcons::label(i));
     renderer.drawText(UI_10_FONT_ID, cell.x + (cell.width - renderer.getTextWidth(UI_10_FONT_ID, name)) / 2,
-                      cell.y + 10 + iconSize + 8, name);
+                      cell.y + 10 + iconSlot + 8, name);
   }
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, true);
   renderer.displayBuffer();
