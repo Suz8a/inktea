@@ -1310,7 +1310,8 @@ void SettingsActivity::loop() {
       requestUpdate();
       return;
     }
-    if (selectedSettingIndex > 0) {
+    // A tap leaves no visible cursor (inktea), so Back has nothing to step back from.
+    if (selectedSettingIndex > 0 && !touchRowSelectionHidden) {
       selectedSettingIndex = 0;
       showSettingSelection = true;
       requestUpdate();
@@ -1448,7 +1449,7 @@ bool SettingsActivity::handleHomeGesture() {
   } else if (!isFileBrowserView() && activeSubmenu != SettingAction::None) {
     closeSubmenu();
     requestUpdate();
-  } else if (!isFileBrowserView() && selectedSettingIndex > 0) {
+  } else if (!isFileBrowserView() && selectedSettingIndex > 0 && !touchRowSelectionHidden) {
     selectedSettingIndex = 0;
     showSettingSelection = true;
     requestUpdate();
