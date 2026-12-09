@@ -11,11 +11,11 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "StatusBarTemplateActivity.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
-#include "StatusBarTemplateActivity.h"
 #include "util/StatusBarTemplateStore.h"
 
 namespace fui = freeink::ui;
@@ -42,6 +42,8 @@ enum BarItem {
 constexpr int DISPLAY_BATTERY_ROW = 3;
 constexpr int DISPLAY_TEXT_SIZE_ROW = 4;
 constexpr int ROOT_TEXT_SIZE_ROW = 3;
+// A bar's view starts with its three custom text rows (Left, Center, Right), then the item rows.
+constexpr int TEMPLATE_ROWS = 3;
 
 constexpr ReaderStatusBarItem pickerItems[] = {
     ReaderStatusBarItem::Clock,
@@ -182,16 +184,12 @@ ReaderStatusBarPosition StatusBarSettingsActivity::selectedPosition() const {
 }
 
 void StatusBarSettingsActivity::refreshItemCount() {
-  visibleItemCount = displayContext ? DISPLAY_TEXT_SIZE_ROW + 1
-                     : view == View::Root
-                         ? ROOT_TEXT_SIZE_ROW + 1
-                         : templateBase() + 3;
+  visibleItemCount =
+      displayContext ? DISPLAY_TEXT_SIZE_ROW + 1
+      : view == View::Root
+          ? ROOT_TEXT_SIZE_ROW + 1
+          : (SETTINGS.readerStatusBar(selectedPosition()).centered ? SEPARATOR : CENTER_ITEMS) + 1 + TEMPLATE_ROWS;
   selectedIndex = std::clamp(selectedIndex, 0, visibleItemCount - 1);
-}
-
-// The three custom template rows follow the bar's normal rows (the Separator row exists only while centered).
-int StatusBarSettingsActivity::templateBase() const {
-  return (SETTINGS.readerStatusBar(selectedPosition()).centered ? SEPARATOR : CENTER_ITEMS) + 1;
 }
 
 int StatusBarSettingsActivity::previewHeight() const {
@@ -279,14 +277,11 @@ void StatusBarSettingsActivity::handleSelection() {
     requestUpdate();
     return;
   }
-  if (!displayContext && view != View::Root && selectedIndex >= templateBase()) {
-    startActivityForResult(
-        std::make_unique<StatusBarTemplateActivity>(
-            renderer, mappedInput, selectedPosition(),
-            static_cast<StatusBarTemplateStore::Column>(selectedIndex - templateBase()), readerContext),
-        [this](const ActivityResult&) {
-          requestUpdate();
-        });
+  if (!displayContext && view != View::Root && selectedIndex < TEMPLATE_ROWS) {
+    startActivityForResult(std::make_unique<StatusBarTemplateActivity>(
+                               renderer, mappedInput, selectedPosition(),
+                               static_cast<StatusBarTemplateStore::Column>(selectedIndex), readerContext),
+                           [this](const ActivityResult&) { requestUpdate(); });
     return;
   }
   openOptionPicker();
@@ -324,7 +319,7 @@ void StatusBarSettingsActivity::openOptionPicker() {
   }
 
   const auto position = selectedPosition();
-  const int item = selectedIndex;
+  const int item = displayContext ? selectedIndex : selectedIndex - TEMPLATE_ROWS;
   const auto config = SETTINGS.readerStatusBar(position);
   if (displayContext ? item == DISPLAY_BATTERY_ROW : item == BATTERY_STYLE) {
     const auto current = displayContext ? SETTINGS.displayStatusBar.batteryStyle : config.batteryStyle;
@@ -505,8 +500,8 @@ void StatusBarSettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
       row.value = i == 2   ? xtcModeLabel(SETTINGS.xtcStatusBarMode)
                   : i == 3 ? I18N.get(textSizeNames[std::min<uint8_t>(SETTINGS.statusBarTextSize, 2)])
                            : ">";
-    } else if (i >= templateBase()) {
-      const auto col = static_cast<StatusBarTemplateStore::Column>(i - templateBase());
+    } else if (i < TEMPLATE_ROWS) {
+      const auto col = static_cast<StatusBarTemplateStore::Column>(i);
       row.label = col == StatusBarTemplateStore::Left     ? tr(STR_SB_LEFT)
                   : col == StatusBarTemplateStore::Center ? tr(STR_SB_CENTER)
                                                           : tr(STR_SB_RIGHT);
@@ -516,7 +511,7 @@ void StatusBarSettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
       row.value = values[i].c_str();
       if (col == StatusBarTemplateStore::Left) row.sectionHeading = tr(STR_SB_CUSTOM_TEXT);
     } else {
-      const int item = i;
+      const int item = i - TEMPLATE_ROWS;
       if (item <= SLOT_RIGHT_3) {
         values[i] = itemLabel(config.slots[item]);
         if (item <= SLOT_LEFT_3) {
