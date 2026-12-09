@@ -265,6 +265,11 @@ const char* render(const char* p, const Vars& vars, const bool active, const boo
             continue;
           }
         }
+      } else if (strncmp(p, "[light]", 7) == 0 || strncmp(p, "[/light]", 8) == 0) {
+        const bool on = p[1] != '/';
+        if (active) out += on ? StatusBarIcons::LIGHT_ON : StatusBarIcons::LIGHT_OFF;
+        p += on ? 7 : 8;
+        continue;
       } else if (nested && strncmp(p, "[else]", 6) == 0) {
         stoppedAtElse = true;
         return p + 6;

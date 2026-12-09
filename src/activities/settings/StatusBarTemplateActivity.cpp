@@ -88,6 +88,22 @@ void StatusBarTemplateActivity::activateRow(const int row) {
     case ROW_ADD_CONDITION:
       pending = Step::PickConditionVar;
       break;
+    case ROW_LIGHT: {
+      // Wrap the whole template in [light]...[/light], or take the wrapper off again.
+      std::string text = STATUS_BAR_TEMPLATES.get(position, column);
+      constexpr char open[] = "[light]";
+      constexpr char close[] = "[/light]";
+      const size_t openLen = sizeof(open) - 1;
+      const size_t closeLen = sizeof(close) - 1;
+      if (text.size() >= openLen + closeLen && text.compare(0, openLen, open) == 0 &&
+          text.compare(text.size() - closeLen, closeLen, close) == 0) {
+        text = text.substr(openLen, text.size() - openLen - closeLen);
+      } else if (!text.empty() && text.size() + openLen + closeLen <= StatusBarTemplateStore::kMaxLength) {
+        text = open + text + close;
+      }
+      STATUS_BAR_TEMPLATES.set(position, column, text);
+      break;
+    }
     case ROW_CLEAR:
       STATUS_BAR_TEMPLATES.set(position, column, "");
       break;
@@ -269,6 +285,8 @@ void StatusBarTemplateActivity::buildScreen(UiApp::ScreenType& screen) {
   items[ROW_EDIT].sectionHeading = heading.c_str();
   items[ROW_ADD_TOKEN].label = tr(STR_SB_ADD_TOKEN);
   items[ROW_ADD_CONDITION].label = tr(STR_SB_ADD_CONDITION);
+  items[ROW_LIGHT].label = tr(STR_SB_LIGHT_TEXT);
+  items[ROW_LIGHT].value = tpl.compare(0, 7, "[light]") == 0 ? tr(STR_ON) : tr(STR_OFF);
   items[ROW_CLEAR].label = tr(STR_CLEAR_BUTTON);
 
   fui::ListProps props;
