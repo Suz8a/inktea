@@ -65,7 +65,6 @@ class StatusBarSettingsActivity final : public Activity {
   void goBack();
   ReaderStatusBarPosition selectedPosition() const;
   void refreshItemCount();
-  int templateBase() const;
   int previewHeight() const;
   int topPreviewOriginY() const;
   Rect settingsHeaderRect() const;
