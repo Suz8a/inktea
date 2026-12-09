@@ -34,6 +34,7 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#include "util/StatusBarIcons.h"
 #include "util/StatusBarTemplate.h"
 #include "util/StatusBarTemplateStore.h"
 
@@ -858,12 +859,12 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
     vars.battery = content.batteryPercentage >= 0 ? content.batteryPercentage
                                                   : static_cast<int>(powerManager.getBatteryPercentage());
     vars.bookPct = content.showProgress ? content.bookProgress : -1;
-    vars.chapPct = content.showProgress ? (content.chapterProgress >= 0
-                                               ? content.chapterProgress
-                                               : (content.chapterPageCount > 0
-                                                      ? 100.0f * content.chapterPage / content.chapterPageCount
-                                                      : -1.0f))
-                                        : -1;
+    vars.chapPct =
+        content.showProgress
+            ? (content.chapterProgress >= 0
+                   ? content.chapterProgress
+                   : (content.chapterPageCount > 0 ? 100.0f * content.chapterPage / content.chapterPageCount : -1.0f))
+            : -1;
     if (content.showProgress) {
       const bool stable = content.stablePageCount > 0 && content.stablePage > 0;
       vars.pageNum = stable ? content.stablePage : content.chapterPage;
@@ -887,7 +888,7 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
     }
     if (formatHeaderDateText(dateBuf, sizeof(dateBuf))) vars.date = dateBuf;
     constexpr StatusBarTemplateStore::Column columns[3] = {StatusBarTemplateStore::Left, StatusBarTemplateStore::Center,
-                                                          StatusBarTemplateStore::Right};
+                                                           StatusBarTemplateStore::Right};
     constexpr unsigned slotFor[3] = {ReaderStatusBarConfig::LEFT_FIRST, ReaderStatusBarConfig::CENTER,
                                      ReaderStatusBarConfig::RIGHT_FIRST};
     constexpr ReaderStatusBarItem customItem[3] = {ReaderStatusBarItem::CustomLeft, ReaderStatusBarItem::CustomCenter,
@@ -898,8 +899,12 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
       customText[i] = StatusBarTemplate::evaluate(tpl.c_str(), vars);
       config.slots[slotFor[i]] = customItem[i];
       // The template owns its whole side, so the side's other slots go empty.
-      if (i == 0) config.slots[ReaderStatusBarConfig::LEFT_SECOND] = config.slots[ReaderStatusBarConfig::LEFT_THIRD] = ReaderStatusBarItem::Empty;
-      if (i == 2) config.slots[ReaderStatusBarConfig::RIGHT_SECOND] = config.slots[ReaderStatusBarConfig::RIGHT_THIRD] = ReaderStatusBarItem::Empty;
+      if (i == 0)
+        config.slots[ReaderStatusBarConfig::LEFT_SECOND] = config.slots[ReaderStatusBarConfig::LEFT_THIRD] =
+            ReaderStatusBarItem::Empty;
+      if (i == 2)
+        config.slots[ReaderStatusBarConfig::RIGHT_SECOND] = config.slots[ReaderStatusBarConfig::RIGHT_THIRD] =
+            ReaderStatusBarItem::Empty;
     }
   }
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
@@ -1019,6 +1024,10 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
         return nullptr;
     }
   };
+  const auto isCustomItem = [](const ReaderStatusBarItem item) {
+    return item == ReaderStatusBarItem::CustomLeft || item == ReaderStatusBarItem::CustomCenter ||
+           item == ReaderStatusBarItem::CustomRight;
+  };
   const auto measureItem = [&](const ReaderStatusBarItem item, const int maxWidth) {
     if (item == ReaderStatusBarItem::Battery && batteryIcon) {
       int width = metrics.batteryWidth;
@@ -1031,7 +1040,9 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
     }
     char scratch[48];
     const char* value = itemText(item, scratch, sizeof(scratch));
-    return value && value[0] ? std::min(maxWidth, renderer.getTextWidth(fontId, value)) : 0;
+    if (!value || !value[0]) return 0;
+    if (isCustomItem(item)) return std::min(maxWidth, StatusBarIcons::measure(renderer, fontId, value));
+    return std::min(maxWidth, renderer.getTextWidth(fontId, value));
   };
   const auto drawItem = [&](const ReaderStatusBarItem item, const int x, const int allowedWidth,
                             const bool alignRight) {
@@ -1058,6 +1069,22 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
     char scratch[48];
     const char* value = itemText(item, scratch, sizeof(scratch));
     if (!value || !value[0] || allowedWidth <= 0) return;
+    if (isCustomItem(item)) {
+      // Icons draw inline with the text; a line too wide for its slot falls back to its text without icons.
+      int customWidth = StatusBarIcons::measure(renderer, fontId, value);
+      if (customWidth <= allowedWidth) {
+        StatusBarIcons::drawSegments(renderer, fontId, x + (alignRight ? allowedWidth - customWidth : 0), textY, value,
+                                     foregroundBlack);
+        return;
+      }
+      customText[item == ReaderStatusBarItem::CustomLeft     ? 0
+                 : item == ReaderStatusBarItem::CustomCenter ? 1
+                                                             : 2] = StatusBarIcons::withoutIcons(value);
+      value = customText[item == ReaderStatusBarItem::CustomLeft     ? 0
+                         : item == ReaderStatusBarItem::CustomCenter ? 1
+                                                                     : 2]
+                  .c_str();
+    }
     std::string clipped;
     int width = renderer.getTextWidth(fontId, value);
     if (width > allowedWidth) {

@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "StatusBarIcons.h"
+
 namespace StatusBarTemplate {
 namespace {
 
@@ -31,7 +33,8 @@ const Token kTokens[] = {
 constexpr int kTokenCount = sizeof(kTokens) / sizeof(kTokens[0]);
 
 const StrId kGroups[GROUP_COUNT] = {StrId::STR_BOOK,          StrId::STR_SB_GROUP_PAGES, StrId::STR_SB_GROUP_PROGRESS,
-                                    StrId::STR_SB_GROUP_TIME, StrId::STR_SB_GROUP_CLOCK, StrId::STR_SB_GROUP_DEVICE};
+                                    StrId::STR_SB_GROUP_TIME, StrId::STR_SB_GROUP_CLOCK, StrId::STR_SB_GROUP_DEVICE,
+                                    StrId::STR_SB_GROUP_ICONS};
 
 bool isNameChar(const char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }
 
@@ -70,6 +73,13 @@ bool appendToken(const char* name, const size_t len, const Vars& v, std::string&
     }
     return true;
   };
+  if (len > 2 && name[0] == 'i' && name[1] == '_') {
+    const int icon = StatusBarIcons::idForToken(name, len);
+    if (icon < 0) return false;
+    out += StatusBarIcons::ICON_MARKER;
+    out += static_cast<char>('A' + icon);
+    return true;
+  }
   if (is("title")) return text(v.title);
   if (is("author")) return text(v.author);
   if (is("chap_title")) return text(v.chapTitle);

@@ -2,7 +2,7 @@
 
 ### Added
 
-- **Custom status bar text**: in Settings → Reader → Status Bars, each bar has Left, Center and Right *Custom Text* templates. Build them with *Add Token* (title, author, chapter, pages, progress, book / session / today reading time, time left, clock, date, battery) and *Add Condition* (for example `[if:batt<20] LOW[/if]`), or type the text directly with *Edit as Text*. A live preview shows the result; an empty template keeps the bar's normal items. Reading-time tokens need Track Reading Stats.
+- **Custom status bar text**: in Settings → Reader → Status Bars, each bar has Left, Center and Right *Custom Text* templates. Build them with *Add Token* (title, author, chapter, pages, progress, book / session / today reading time, time left, clock, date, battery) and *Add Condition* (for example `[if:batt<20] LOW[/if]`), or type the text directly with *Edit as Text*. A live preview shows the result; an empty template keeps the bar's normal items. Reading-time tokens need Track Reading Stats. *Add Token → Icons* opens a picker that shows each icon (book, bookmark, clock, battery, hourglass, page, calendar, chart) before you insert it; icons are drawn inline in the bar at the status bar text size.
 - **Select Chapter** marks the chapter you are reading in EPUB books: its title is bold with a bookmark icon, wherever you scroll the list.
 
 ## [2.3.1] - 2026-12-08

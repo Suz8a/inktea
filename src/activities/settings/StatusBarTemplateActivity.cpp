@@ -7,10 +7,12 @@
 #include <cstdlib>
 
 #include "MappedInputManager.h"
+#include "activities/settings/StatusBarIconPickerActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/StatusBarIcons.h"
 #include "util/StatusBarTemplate.h"
 
 namespace fui = freeink::ui;
@@ -105,11 +107,21 @@ void StatusBarTemplateActivity::runPending() {
       for (int g = 0; g < SBT::GROUP_COUNT; ++g) groups.emplace_back(I18N.get(SBT::groupLabel(g)));
       optionPopup.show(StrId::STR_SB_ADD_TOKEN, groups, 0, [this](const int selected) {
         pickedGroup = selected;
-        pending = Step::PickToken;
+        pending = selected == SBT::ICON_GROUP ? Step::PickIcon : Step::PickToken;
         requestUpdate();
       });
       break;
     }
+    case Step::PickIcon:
+      startActivityForResult(std::make_unique<StatusBarIconPickerActivity>(renderer, mappedInput, readerContext),
+                             [this](const ActivityResult& result) {
+                               if (!result.isCancelled) {
+                                 const int id = std::get<OptionSelectionResult>(result.data).index;
+                                 append(std::string("%") + StatusBarIcons::tokenName(id));
+                               }
+                               requestUpdate();
+                             });
+      break;
     case Step::PickToken: {
       std::vector<std::string> labels;
       std::vector<int> indexes;
@@ -245,7 +257,6 @@ void StatusBarTemplateActivity::buildScreen(UiApp::ScreenType& screen) {
   (void)pageWidth;
 
   const std::string& tpl = STATUS_BAR_TEMPLATES.get(position, column);
-  const std::string preview = SBT::evaluate(tpl.c_str(), SBT::sampleVars());
   std::string heading =
       std::string(position == ReaderStatusBarPosition::Top ? tr(STR_TOP_STATUS_BAR) : tr(STR_BOTTOM_STATUS_BAR)) +
       " - " + columnLabel();
@@ -254,12 +265,8 @@ void StatusBarTemplateActivity::buildScreen(UiApp::ScreenType& screen) {
   items[ROW_EDIT].label = tr(STR_SB_EDIT_TEXT);
   std::string shownTemplate = tpl.empty() ? std::string(tr(STR_SB_DEFAULT)) : tpl;
   if (shownTemplate.size() > 14) shownTemplate = shownTemplate.substr(0, 13) + "...";
-  std::string shownPreview = preview;
-  if (shownPreview.size() > 22) shownPreview = shownPreview.substr(0, 21) + "...";
   items[ROW_EDIT].value = shownTemplate.c_str();
   items[ROW_EDIT].sectionHeading = heading.c_str();
-  items[ROW_PREVIEW].label = tr(STR_SB_PREVIEW);
-  items[ROW_PREVIEW].value = tpl.empty() ? "" : shownPreview.c_str();
   items[ROW_ADD_TOKEN].label = tr(STR_SB_ADD_TOKEN);
   items[ROW_ADD_CONDITION].label = tr(STR_SB_ADD_CONDITION);
   items[ROW_CLEAR].label = tr(STR_CLEAR_BUTTON);
@@ -302,6 +309,22 @@ void StatusBarTemplateActivity::render(RenderLock&&) {
     if (!listNav.consumeRebuildNeeded()) break;
   }
   uiReady = true;
+  {
+    // Live preview: the template on sample data, with its icons drawn.
+    const auto& metrics = UITheme::getInstance().getMetrics();
+    const std::string& tpl = STATUS_BAR_TEMPLATES.get(position, column);
+    const std::string sample = tpl.empty() ? std::string() : SBT::evaluate(tpl.c_str(), SBT::sampleVars());
+    const int pad = metrics.contentSidePadding;
+    const int boxH = renderer.getLineHeight(UI_10_FONT_ID) * 2 + 24;
+    const int boxY =
+        renderer.getScreenHeight() - UITheme::getButtonHintsReserve(renderer) - boxH - metrics.verticalSpacing;
+    renderer.drawRoundedRect(pad, boxY, renderer.getScreenWidth() - 2 * pad, boxH, 1, 12, true);
+    renderer.drawText(UI_10_FONT_ID, pad + 12, boxY + 8, tr(STR_SB_PREVIEW));
+    const int textY = boxY + 8 + renderer.getLineHeight(UI_10_FONT_ID) + 4;
+    if (!sample.empty()) {
+      StatusBarIcons::drawSegments(renderer, UI_10_FONT_ID, pad + 12, textY, sample.c_str());
+    }
+  }
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, true);
   renderer.displayBuffer();
 }
