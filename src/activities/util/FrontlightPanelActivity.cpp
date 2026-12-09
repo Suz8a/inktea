@@ -7,6 +7,7 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 
 #include "CrossPointSettings.h"
@@ -24,6 +25,7 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/frontlightHeaderIcons.h"
+#include "components/icons/inkteaIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readingStatsIcons.h"
 #include "components/icons/tablerIcons.h"
@@ -46,6 +48,22 @@ constexpr int HEADER_ICON_SIZE = 24;
 constexpr int HEADER_BUTTON_WIDTH = 64;
 constexpr int HEADER_CONTENT_BOTTOM_GAP = 8;
 constexpr int ACTION_BAR_HEIGHT = 58;
+// inktea (A5): labelled, outlined tiles. Toggles show the plain icon when on and
+// the same icon crossed out when off; shortcuts never carry the line.
+constexpr int INKTEA_TILE_HEIGHT = 76;
+constexpr int INKTEA_TILE_TOP_GAP = 14;
+constexpr int INKTEA_TILE_GAP = 4;
+constexpr int INKTEA_TILE_SIDE = 12;
+constexpr int INKTEA_ICON_SIZE = 24;
+constexpr int INKTEA_ICON_GAP = 10;
+constexpr int INKTEA_LIGHT_BUTTON = 44;
+constexpr int INKTEA_STEP_BUTTON = 44;
+constexpr int INKTEA_TRACK_HEIGHT = 14;
+constexpr int INKTEA_KNOB = 26;
+constexpr int INKTEA_SLIDER_PADDING = 8;
+constexpr int INKTEA_SHEET_RADIUS = 16;
+
+int actionBarHeight() { return UITheme::isInktea() ? INKTEA_TILE_TOP_GAP + INKTEA_TILE_HEIGHT : ACTION_BAR_HEIGHT; }
 
 uint8_t percentFromPermille(const int16_t permille) {
   int value = (static_cast<int>(permille) * 100 + 500) / 1000;
@@ -58,7 +76,7 @@ fui::SheetProps frontlightSheetProps() {
   fui::SheetProps sheet;
   sheet.anchor = fui::SheetEdge::Top;
   sheet.dismissAction = ACTION_DISMISS;
-  sheet.radius = 0;
+  sheet.radius = UITheme::isInktea() ? INKTEA_SHEET_RADIUS : 0;
   return sheet;
 }
 }  // namespace
@@ -383,7 +401,7 @@ int FrontlightPanelActivity::computePanelBottom() {
       y += lh + tokens.spaceLg;
     }
     y += lh * std::max(1, static_cast<int>(readerProgressLines.size()));
-    y += tokens.spaceLg * 3 + ACTION_BAR_HEIGHT;
+    y += tokens.spaceLg * 3 + actionBarHeight();
     const auto sheet = frontlightSheetProps();
     return y + DrawerHandle::bandHeight(sheet);
   }
@@ -398,7 +416,7 @@ int FrontlightPanelActivity::computePanelBottom() {
   int summaryHeight = bookSummaryHeight();
   const auto bottom = [&] {
     return y + summaryHeight + rowCount * panelRowHeight + warmthRows * lh + largeGapCount * panelSpaceLg +
-           smallGapCount * panelSpaceSm + ACTION_BAR_HEIGHT + DrawerHandle::bandHeight(sheet);
+           smallGapCount * panelSpaceSm + actionBarHeight() + DrawerHandle::bandHeight(sheet);
   };
   const int minRowHeight = std::max<int>(tokens.minTouchSize, lh);
   const auto fit = [&] {
@@ -501,7 +519,7 @@ void FrontlightPanelActivity::buildPanelScreen(UiApp::ScreenType& screen) {
       fui::Insets{static_cast<int16_t>(TouchHeaderBackButton::contentTop(renderer, mappedInput) + bookSummaryHeight()),
                   0, bottomInset, 0});
 
-  const fui::Rect actionBar = screen.takeBottom(ACTION_BAR_HEIGHT);
+  const fui::Rect actionBar = screen.takeBottom(static_cast<int16_t>(actionBarHeight()));
 #ifdef SIMULATOR
   simulatorActionBarTop = actionBar.y;
 #endif
@@ -512,15 +530,19 @@ void FrontlightPanelActivity::buildPanelScreen(UiApp::ScreenType& screen) {
       fui::bitmapFromIcon(icon_reading_stats_24), fui::bitmapFromIcon(icon_transfer_24),
       fui::bitmapFromIcon(icon_tabler_moon_filled_24), fui::bitmapFromIcon(icon_sliders_horizontal_24),
       fui::bitmapFromIcon(SETTINGS.disableReaderTouchscreen ? icon_device_tablet_off_24 : icon_device_tablet_24)};
-  for (int16_t slotIndex = 0; slotIndex < slotCount; ++slotIndex) {
-    const int16_t i = showStats ? slotIndex : slotIndex + 1;
-    const int16_t x = static_cast<int16_t>(actionBar.x + slotIndex * slotWidth);
-    const int16_t width = slotIndex == slotCount - 1 ? static_cast<int16_t>(actionBar.right() - x) : slotWidth;
-    const fui::Rect slot{x, actionBar.y, width, actionBar.height};
-    screen.frame().hit(slot, ACTION_QUICK, i);
-    screen.target().bitmap(slot, icons[static_cast<size_t>(i)], fui::BitmapMode::Center);
+  if (UITheme::isInktea()) {
+    drawInkteaActionTiles(screen, actionBar, showStats);
+  } else {
+    for (int16_t slotIndex = 0; slotIndex < slotCount; ++slotIndex) {
+      const int16_t i = showStats ? slotIndex : slotIndex + 1;
+      const int16_t x = static_cast<int16_t>(actionBar.x + slotIndex * slotWidth);
+      const int16_t width = slotIndex == slotCount - 1 ? static_cast<int16_t>(actionBar.right() - x) : slotWidth;
+      const fui::Rect slot{x, actionBar.y, width, actionBar.height};
+      screen.frame().hit(slot, ACTION_QUICK, i);
+      screen.target().bitmap(slot, icons[static_cast<size_t>(i)], fui::BitmapMode::Center);
+    }
+    screen.target().fill(fui::Rect{actionBar.x, actionBar.y, actionBar.width, 1}, fui::Paint::solid(fui::Color::Black));
   }
-  screen.target().fill(fui::Rect{actionBar.x, actionBar.y, actionBar.width, 1}, fui::Paint::solid(fui::Color::Black));
 
   if (context.showReaderDetails) {
     drawReaderDetails(screen);
@@ -547,7 +569,11 @@ void FrontlightPanelActivity::buildPanelScreen(UiApp::ScreenType& screen) {
                            static_cast<int16_t>(headerRow.y + (rowH - iconH) / 2), iconW, iconH};
   const fui::Rect labelRect{headerRow.x, static_cast<int16_t>(headerRow.y + (rowH - lh) / 2),
                             static_cast<int16_t>(headerRow.width - iconW - theme.spaceMd), lh};
-  screen.target().text(labelRect, line, theme.bodyText);
+  if (UITheme::isInktea()) {
+    drawInkteaLabel(screen, labelRect, icon_ik_frontlight_24, line);
+  } else {
+    screen.target().text(labelRect, line, theme.bodyText);
+  }
   // Keep the visible glyph aligned to the content inset, but let its touch
   // target fill the otherwise blank right edge and the adjacent row gaps.
   // This makes the control more forgiving without reaching the brightness
@@ -557,14 +583,30 @@ void FrontlightPanelActivity::buildPanelScreen(UiApp::ScreenType& screen) {
                           static_cast<int16_t>(headerRow.y - panelSpaceSm),
                           static_cast<int16_t>(hitW + sideInset.right), static_cast<int16_t>(rowH + panelSpaceSm * 2)};
   screen.frame().hit(hitRect, ACTION_TOGGLE);
-  screen.target().bitmap(iconRect, lightIcon, fui::BitmapMode::Center);
+  if (UITheme::isInktea()) {
+    const fui::Rect button{static_cast<int16_t>(headerRow.right() - INKTEA_LIGHT_BUTTON),
+                           static_cast<int16_t>(headerRow.y + (rowH - INKTEA_LIGHT_BUTTON) / 2), INKTEA_LIGHT_BUTTON,
+                           INKTEA_LIGHT_BUTTON};
+    screen.target().fill(button, fui::Paint::solid(fui::Color::White), 12);
+    screen.target().stroke(button, fui::Paint::solid(fui::Color::Black), 1, 12);
+    screen.target().bitmap(button,
+                           fui::bitmapFromIcon(Frontlight.isOn() ? icon_ik_panel_light_24 : icon_ik_panel_light_off_24),
+                           fui::BitmapMode::Center);
+  } else {
+    screen.target().bitmap(iconRect, lightIcon, fui::BitmapMode::Center);
+  }
 
   addStepSlider(screen, screen.takeTop(rowH, panelSpaceLg).inset(sideInset), brightness, ACTION_BRIGHTNESS,
                 ACTION_BRIGHTNESS_STEP);
 
   if (Frontlight.hasColorTemperature()) {
     snprintf(line, sizeof(line), "%s  %u%%", tr(STR_WARMTH), static_cast<unsigned>(warmth));
-    screen.target().text(screen.takeTop(lh, panelSpaceSm).inset(sideInset), line, theme.bodyText);
+    const fui::Rect warmthLabel = screen.takeTop(lh, panelSpaceSm).inset(sideInset);
+    if (UITheme::isInktea()) {
+      drawInkteaLabel(screen, warmthLabel, icon_ik_panel_warmth_24, line);
+    } else {
+      screen.target().text(warmthLabel, line, theme.bodyText);
+    }
     addStepSlider(screen, screen.takeTop(rowH, panelSpaceLg).inset(sideInset), warmth, ACTION_WARMTH,
                   ACTION_WARMTH_STEP);
   }
@@ -656,6 +698,10 @@ void FrontlightPanelActivity::drawBookProgress() {
 
 void FrontlightPanelActivity::addStepSlider(UiApp::ScreenType& screen, const fui::Rect& row, const uint8_t value,
                                             const fui::ActionId sliderAction, const fui::ActionId stepAction) {
+  if (UITheme::isInktea()) {
+    addInkteaStepSlider(screen, row, value, sliderAction, stepAction);
+    return;
+  }
   const auto& theme = screen.theme();
   const int16_t stepWidth = row.height;
   const fui::Rect minusHit{row.x, row.y, stepWidth, row.height};
@@ -677,6 +723,122 @@ void FrontlightPanelActivity::addStepSlider(UiApp::ScreenType& screen, const fui
   slider.inputMask = fui::InputTouch | fui::InputDrag;
   const int16_t sideGap = static_cast<int16_t>(stepWidth + theme.spaceSm);
   fui::slider(screen.frame(), row.inset(fui::Insets{0, sideGap, 0, sideGap}), slider);
+}
+
+void FrontlightPanelActivity::drawInkteaLabel(UiApp::ScreenType& screen, const fui::Rect& rect,
+                                              const freeink::Icon& icon, const char* text) {
+  const int16_t iconY = static_cast<int16_t>(rect.y + (rect.height - INKTEA_ICON_SIZE) / 2);
+  screen.target().bitmap(fui::Rect{rect.x, iconY, INKTEA_ICON_SIZE, INKTEA_ICON_SIZE}, fui::bitmapFromIcon(icon),
+                         fui::BitmapMode::Center);
+  const int16_t textX = static_cast<int16_t>(rect.x + INKTEA_ICON_SIZE + INKTEA_ICON_GAP);
+  screen.target().text(fui::Rect{textX, rect.y, static_cast<int16_t>(rect.right() - textX), rect.height}, text,
+                       screen.theme().bodyText);
+}
+
+void FrontlightPanelActivity::addInkteaStepSlider(UiApp::ScreenType& screen, const fui::Rect& row, const uint8_t value,
+                                                  const fui::ActionId sliderAction, const fui::ActionId stepAction) {
+  auto& target = screen.target();
+  const auto black = fui::Paint::solid(fui::Color::Black);
+  const auto white = fui::Paint::solid(fui::Color::White);
+  const int16_t stepWidth = row.height;
+  const fui::Rect minusHit{row.x, row.y, stepWidth, row.height};
+  const fui::Rect plusHit{static_cast<int16_t>(row.right() - stepWidth), row.y, stepWidth, row.height};
+  screen.frame().hit(minusHit, stepAction, -1, fui::InputTouch);
+  screen.frame().hit(plusHit, stepAction, +1, fui::InputTouch);
+
+  // Round -/+ buttons, drawn with rules so the glyphs stay crisp at any UI font.
+  const int16_t d = static_cast<int16_t>(std::min<int>(INKTEA_STEP_BUTTON, row.height));
+  constexpr int16_t kBar = 14;
+  for (int side = 0; side < 2; ++side) {
+    const fui::Rect& hit = side == 0 ? minusHit : plusHit;
+    const int16_t bx = side == 0 ? hit.x : static_cast<int16_t>(hit.right() - d);
+    const fui::Rect circle{bx, static_cast<int16_t>(row.y + (row.height - d) / 2), d, d};
+    target.stroke(circle, black, 1, static_cast<uint8_t>(d / 2));
+    const int16_t cx = static_cast<int16_t>(circle.x + d / 2);
+    const int16_t cy = static_cast<int16_t>(circle.y + d / 2);
+    target.fill(fui::Rect{static_cast<int16_t>(cx - kBar / 2), static_cast<int16_t>(cy - 1), kBar, 2}, black);
+    if (side == 1)
+      target.fill(fui::Rect{static_cast<int16_t>(cx - 1), static_cast<int16_t>(cy - kBar / 2), 2, kBar}, black);
+  }
+
+  // The SDK slider owns the touch/drag mapping; inktea paints its own outlined
+  // track, dotted fill and white round knob over the same geometry.
+  const int16_t sideGap = static_cast<int16_t>(stepWidth + screen.theme().spaceSm);
+  const fui::Rect sliderRect = row.inset(fui::Insets{0, sideGap, 0, sideGap});
+  fui::SliderProps slider;
+  slider.value = value;
+  slider.max = 100;
+  slider.action = sliderAction;
+  slider.inputMask = fui::InputTouch | fui::InputDrag;
+  slider.track = fui::Paint::none();
+  slider.fill = fui::Paint::none();
+  slider.knob = fui::Paint::none();
+  slider.border = fui::Paint::none();
+  slider.knobWidth = INKTEA_KNOB;
+  slider.knobHeight = INKTEA_KNOB;
+  slider.horizontalPadding = INKTEA_SLIDER_PADDING;
+  fui::slider(screen.frame(), sliderRect, slider);
+
+  const fui::Rect content = sliderRect.inset(fui::Insets{0, INKTEA_SLIDER_PADDING, 0, INKTEA_SLIDER_PADDING});
+  if (content.width <= INKTEA_KNOB) return;
+  const fui::Rect track{content.x, static_cast<int16_t>(content.y + (content.height - INKTEA_TRACK_HEIGHT) / 2),
+                        content.width, INKTEA_TRACK_HEIGHT};
+  target.stroke(track, black, 1, INKTEA_TRACK_HEIGHT / 2);
+  const int16_t travel = static_cast<int16_t>(content.width - INKTEA_KNOB);
+  const int16_t knobX = static_cast<int16_t>(content.x + (static_cast<int32_t>(travel) * value) / 100);
+  const int16_t fillW = static_cast<int16_t>(knobX + INKTEA_KNOB / 2 - track.x - 3);
+  if (fillW > 0) {
+    target.fill(fui::Rect{static_cast<int16_t>(track.x + 3), static_cast<int16_t>(track.y + 3), fillW,
+                          static_cast<int16_t>(INKTEA_TRACK_HEIGHT - 6)},
+                fui::Paint::dither(fui::Color::DarkGray), (INKTEA_TRACK_HEIGHT - 6) / 2);
+  }
+  const fui::Rect knob{knobX, static_cast<int16_t>(content.y + (content.height - INKTEA_KNOB) / 2), INKTEA_KNOB,
+                       INKTEA_KNOB};
+  target.fill(knob, white, INKTEA_KNOB / 2);
+  target.stroke(knob, black, 2, INKTEA_KNOB / 2);
+}
+
+void FrontlightPanelActivity::drawInkteaActionTiles(UiApp::ScreenType& screen, const fui::Rect& actionBar,
+                                                    const bool showStats) {
+  struct Tile {
+    int index;
+    const freeink::Icon* icon;
+    const char* label;
+  };
+  const bool dark = SETTINGS.screenInverted != 0;
+  const bool touch = SETTINGS.disableReaderTouchscreen == 0;
+  const std::array<Tile, 5> tiles = {{
+      {0, &icon_ik_reading_stats_24, tr(STR_PANEL_STATS)},
+      {1, &icon_ik_panel_sync_24, tr(STR_PANEL_SYNC)},
+      {2, dark ? &icon_ik_panel_dark_24 : &icon_ik_panel_dark_off_24, tr(STR_READER_DARK_MODE)},
+      {3, &icon_ik_settings_24, tr(STR_SETTINGS_TITLE)},
+      {4, touch ? &icon_ik_panel_touch_24 : &icon_ik_panel_touch_off_24, tr(STR_PANEL_TOUCH)},
+  }};
+  const int first = showStats ? 0 : 1;
+  const int count = 5 - first;
+  const int16_t left = static_cast<int16_t>(actionBar.x + INKTEA_TILE_SIDE);
+  const int16_t width = static_cast<int16_t>(actionBar.width - INKTEA_TILE_SIDE * 2);
+  const int16_t tileW = static_cast<int16_t>((width - INKTEA_TILE_GAP * (count - 1)) / count);
+  const int16_t y = static_cast<int16_t>(actionBar.y + INKTEA_TILE_TOP_GAP);
+  // Tile labels use the 17 px UI font whatever the UI scale.
+  const int16_t labelH = static_cast<int16_t>(renderer.getLineHeight(SMALL_FONT_ID));
+  const int16_t contentH = static_cast<int16_t>(INKTEA_ICON_SIZE + 6 + labelH);
+  for (int n = 0; n < count; ++n) {
+    const Tile& tile = tiles[static_cast<size_t>(first + n)];
+    const int16_t x = static_cast<int16_t>(left + n * (tileW + INKTEA_TILE_GAP));
+    const int16_t w = n == count - 1 ? static_cast<int16_t>(left + width - x) : tileW;
+    const fui::Rect rect{x, y, w, INKTEA_TILE_HEIGHT};
+    // The hit spans the whole action band column so the gaps stay tappable.
+    screen.frame().hit(fui::Rect{x, actionBar.y, w, actionBar.height}, ACTION_QUICK, tile.index);
+    screen.target().stroke(rect, fui::Paint::solid(fui::Color::Black), 1, 12);
+    const int16_t top = static_cast<int16_t>(y + (INKTEA_TILE_HEIGHT - contentH) / 2);
+    screen.target().bitmap(fui::Rect{x, top, w, INKTEA_ICON_SIZE}, fui::bitmapFromIcon(*tile.icon),
+                           fui::BitmapMode::Center);
+    // Drawn directly: the themed text box pads and ellipsizes "Dark Mode" in an
+    // 87 px tile although the glyphs fit.
+    const int textW = renderer.getTextWidth(SMALL_FONT_ID, tile.label);
+    renderer.drawText(SMALL_FONT_ID, x + std::max(1, (w - textW) / 2), top + INKTEA_ICON_SIZE + 6, tile.label, true);
+  }
 }
 
 void FrontlightPanelActivity::render(RenderLock&&) {

@@ -8,6 +8,10 @@
 - **Custom status bar text**: in Settings → Reader → Status Bars, each bar has Left, Center and Right *Custom Text* templates. Build them with *Add Token* (title, author, chapter, pages, progress, book / session / today reading time, time left, clock, date, battery) and *Add Condition* (for example `[if:batt<20] LOW[/if]`), or type the text directly with *Edit as Text*. A live preview shows the result; an empty template keeps the bar's normal items. Reading-time tokens need Track Reading Stats. *Add Token → Icons* opens a picker that shows each icon (book, bookmark, clock, battery, hourglass, page, calendar, chart) before you insert it; icons are drawn inline in the bar at the status bar text size. Wrap text in `[light]…[/light]`, or use the builder's *Light Text* row, to draw it as a lighter dotted gray.
 - **Select Chapter** marks the chapter you are reading in EPUB books: its title is bold with a bookmark icon, wherever you scroll the list.
 
+### Changed
+
+- **Top panel (swipe down)** in the inktea theme: Brightness and Warmth have icons, round − / + buttons and a white round knob; the light switch is a bulb button; the shortcuts at the bottom are labelled tiles (Stats, Sync, Dark Mode, Settings, Touch). A toggle that is off shows its icon crossed out. Turning Touch off from the panel now reminds you to press Up + Down to get it back. Other themes are unchanged.
+
 ## [2.3.1] - 2026-12-08
 
 Faster waking into a book and a cleaner boot screen, for the Xteink X4 Pro.

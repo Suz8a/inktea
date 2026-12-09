@@ -612,8 +612,10 @@ void drawToast(const GfxRenderer& renderer, const char* msg, const char* detail)
 void showTouchscreenToast(const GfxRenderer& renderer, const bool readerContext, const TouchscreenToggleSource source) {
   const bool globalLock = deviceUsesGlobalTouchscreenLock();
   const bool disabled = SETTINGS.disableReaderTouchscreen;
-  const bool showRecoveryHint =
-      source == TouchscreenToggleSource::FrontlightDrawer && globalLock && disabled && !readerContext;
+  // inktea also explains the Up + Down escape hatch where touch is locked only
+  // inside books (X4 Pro): the drawer that turned it off cannot reopen by swipe.
+  const bool showRecoveryHint = source == TouchscreenToggleSource::FrontlightDrawer && disabled &&
+                                ((globalLock && !readerContext) || (!globalLock && UITheme::isInktea()));
   {
     RenderLock lock;
     const auto message =
