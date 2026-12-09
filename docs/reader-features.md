@@ -238,6 +238,9 @@ Chapter**. It works in EPUB and XTC books that have a chapter list. You can also
 give **Select Chapter** to a button, a Quick Actions slot, or a touch gesture to
 open the list directly. See [Controls](./controls.md).
 
+In EPUB books, the chapter you are reading is shown in bold with a bookmark icon,
+so you can find your place even after scrolling the list.
+
 ## Guide Dots
 
 Guide Dots adds small dots between words. The idea comes from speed-reading guidance where focusing on the space between words can help peripheral vision pick up more of the surrounding text.

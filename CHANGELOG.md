@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Added
+
+- **Select Chapter** marks the chapter you are reading in EPUB books: its title is bold with a bookmark icon, wherever you scroll the list.
+
 ## [2.3.1] - 2026-12-08
 
 Faster waking into a book and a cleaner boot screen, for the Xteink X4 Pro.
