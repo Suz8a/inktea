@@ -13,7 +13,7 @@ settings: 32
 # Reader drawer tabs and notices
 tab_layout: 28
 tab_go: 28
-tab_bookmark: 28
+tab_bookmark: 28, 32
 book_settings: 28
 check: 28
 problem: 28

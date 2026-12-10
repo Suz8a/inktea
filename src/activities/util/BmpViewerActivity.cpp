@@ -428,6 +428,10 @@ void BmpViewerActivity::showContextMenu() {
                              case FileBrowserAction::ReadingStats:
                              case FileBrowserAction::ToggleBookStatsTracking:
                              case FileBrowserAction::SyncProgress:
+                             case FileBrowserAction::ToggleFavorite:
+                             case FileBrowserAction::EditHomeTitle:
+                             case FileBrowserAction::UseFileNameTitle:
+                             case FileBrowserAction::ResetHomeTitle:
                              case FileBrowserAction::UploadFolderProgress:
                              case FileBrowserAction::SetSleepFolder:
                              case FileBrowserAction::ClearSleepFolder:

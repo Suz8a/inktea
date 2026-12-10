@@ -1288,9 +1288,13 @@ void FontDownloadActivity::render(RenderLock&&) {
 
     if (mappedInput.hasTouchHardware()) {
       const Rect cancelButton = downloadCancelButtonRect(renderer, metrics, downloadAttemptTotal_);
-      renderer.fillRoundedRect(cancelButton.x, cancelButton.y, cancelButton.width, cancelButton.height, 6,
+      // inktea buttons: 2 px frame, radius 16.
+      const bool inktea = UITheme::isInktea();
+      const int radius = inktea ? 16 : 6;
+      renderer.fillRoundedRect(cancelButton.x, cancelButton.y, cancelButton.width, cancelButton.height, radius,
                                Color::White);
-      renderer.drawRoundedRect(cancelButton.x, cancelButton.y, cancelButton.width, cancelButton.height, 1, 6, true);
+      renderer.drawRoundedRect(cancelButton.x, cancelButton.y, cancelButton.width, cancelButton.height, inktea ? 2 : 1,
+                               radius, true);
       const int textY = cancelButton.y + (cancelButton.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
       UITheme::drawCenteredText(renderer, safe, UI_10_FONT_ID, textY, tr(STR_CANCEL));
     }

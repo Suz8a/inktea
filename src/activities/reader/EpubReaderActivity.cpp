@@ -4,6 +4,9 @@
 #include <BidiUtils.h>
 #include <BookKey.h>
 #include <ComplexShaper.h>
+
+#include "FavoriteBooksStore.h"
+#include "util/StatusBarTemplateStore.h"
 #if !CROSSINK_SCALABLE_FONTS
 #include <DropCapStrikeCache.h>
 #endif
@@ -106,6 +109,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
+#include "components/themes/inktea/InkteaTheme.h"
 #include "util/JapaneseSentence.h"
 #include "util/ReadingLog.h"
 #if CROSSINK_APP_CAP_TOUCH
@@ -993,6 +997,11 @@ uint16_t resolveClippingJumpPage(Section& section, const Clipping& clipping, con
 }
 
 ToastRect computeToastRect(const GfxRenderer& renderer, const char* msg) {
+  if (UITheme::isInktea()) {
+    // The whole notice card, halo included, so the saved region restores every pixel it covers.
+    const Rect outer = InkteaTheme::noticeOuterRect(InkteaTheme::noticeMessageRect(renderer, msg));
+    return {outer.x, outer.y, outer.width, outer.height};
+  }
   constexpr int toastPadX = 20;
   constexpr int toastPadY = 12;
   const int msgW = renderer.getTextWidth(UI_10_FONT_ID, msg);
@@ -1005,6 +1014,10 @@ ToastRect computeToastRect(const GfxRenderer& renderer, const char* msg) {
 }
 
 void drawToastBuffer(const GfxRenderer& renderer, const char* msg) {
+  if (UITheme::isInktea()) {
+    InkteaTheme::drawNoticeMessage(renderer, msg);
+    return;
+  }
   constexpr int toastPadX = 20;
   constexpr int toastPadY = 12;
   const bool toastBackgroundBlack = ReaderUtils::readerForegroundBlack();
@@ -1552,7 +1565,7 @@ BookReaderSettingsData loadBookReaderSettingsFile(const std::string& cachePath,
                                : version == PRE_PUBLISHER_FONTS_READER_SETTINGS_FILE_VERSION   ? (1U << 21) - 1
                                : version == PRE_TEXT_DARKNESS_READER_SETTINGS_FILE_VERSION     ? (1U << 22) - 1
                                : version == PRE_TWO_TONE_AA_READER_SETTINGS_FILE_VERSION       ? (1U << 23) - 1
-                               : version == PRE_RULED_LINES_READER_SETTINGS_FILE_VERSION ? (1U << 24) - 1
+                               : version == PRE_RULED_LINES_READER_SETTINGS_FILE_VERSION       ? (1U << 24) - 1
                                                                                          : ALL_READER_SETTING_OVERRIDES;
     ok = readU32(file, overrideMask) && (overrideMask & ~validMask) == 0;
     if (version == PRE_IMAGE_GRAYSCALE_READER_SETTINGS_FILE_VERSION) {
@@ -1783,9 +1796,10 @@ bool EpubReaderActivity::resetBookReaderSettings(const std::string& filePath) {
 }
 
 float EpubReaderActivity::getCurrentBookProgressPercent(float unavailable) const {
-  if (verticalChapter && !activeFootnotePreview && epub && verticalChapter->pageCount() > 0 && epub->getBookSize() > 0) {
-    const float read = static_cast<float>(verticalChapter->currentPage) /
-                       static_cast<float>(verticalChapter->pageCount());
+  if (verticalChapter && !activeFootnotePreview && epub && verticalChapter->pageCount() > 0 &&
+      epub->getBookSize() > 0) {
+    const float read =
+        static_cast<float>(verticalChapter->currentPage) / static_cast<float>(verticalChapter->pageCount());
     return epub->calculateProgress(currentSpineIndex, read) * 100.0f;
   }
   const int totalPages = section ? section->estimatedTotalPages() : 0;
@@ -2341,8 +2355,7 @@ bool EpubReaderActivity::isAtOrPastCompletionTrigger() const {
 
 bool EpubReaderActivity::shouldQueueCompletionPromptOnChapterExit() const {
   if (completionPromptShown || completionPromptQueued || stats.isCompleted || activeFootnotePreview ||
-      !pendingFootnotePreviewAnchor.empty() || !completionTriggerCrossed || !epub ||
-      completionTriggerSpineIndex < 0) {
+      !pendingFootnotePreviewAnchor.empty() || !completionTriggerCrossed || !epub || completionTriggerSpineIndex < 0) {
     return false;
   }
   if (!verticalChapter && (!section || section->pageCount == 0 || section->isBuilding() || section->isPartial())) {
@@ -3156,7 +3169,7 @@ void EpubReaderActivity::openReaderMenu() {
       }
       if (menu->reopenDrawer &&
           (action == EpubReaderMenuAction::BOOKMARK_TOGGLE || action == EpubReaderMenuAction::TOGGLE_COMPLETED ||
-           action == EpubReaderMenuAction::RESET_READING_PACE ||
+           action == EpubReaderMenuAction::TOGGLE_FAVORITE || action == EpubReaderMenuAction::RESET_READING_PACE ||
            action == EpubReaderMenuAction::TOGGLE_BOOK_STATS_TRACKING)) {
         openReaderMenu();
       }
@@ -5031,6 +5044,14 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
       const bool markCompleted = !stats.isCompleted;
       setBookCompleted(markCompleted);
       showCompletedFeedback(markCompleted);
+      requestUpdate();
+      break;
+    }
+    case EpubReaderMenuAction::TOGGLE_FAVORITE: {
+      const bool wasFavorite = FAVORITE_BOOKS.contains(epub->getPath());
+      const bool isFavorite = FAVORITE_BOOKS.toggle(epub->getPath());
+      LOG_INF("ERS", "Favorite %s: %s", isFavorite ? "added" : (wasFavorite ? "removed" : "full"),
+              epub->getPath().c_str());
       requestUpdate();
       break;
     }
@@ -9375,8 +9396,11 @@ void EpubReaderActivity::renderStatusBar(const bool onlyChapterCountBars) const 
   };
   const bool drawTop = shouldDraw(topBar);
   const bool drawBottom = shouldDraw(bottomBar);
+  // A custom template can use any value, so it makes every value available.
+  const bool customTop = drawTop && STATUS_BAR_TEMPLATES.anyFor(ReaderStatusBarPosition::Top);
+  const bool customBottom = drawBottom && STATUS_BAR_TEMPLATES.anyFor(ReaderStatusBarPosition::Bottom);
   const auto uses = [&](const ReaderStatusBarItem item) {
-    return (drawTop && topBar.contains(item)) || (drawBottom && bottomBar.contains(item));
+    return customTop || customBottom || (drawTop && topBar.contains(item)) || (drawBottom && bottomBar.contains(item));
   };
 
   uint32_t referencePage = 0;
@@ -9455,6 +9479,18 @@ void EpubReaderActivity::renderStatusBar(const bool onlyChapterCountBars) const 
                                     formatTimeLeftLabel(chapterTime, sizeof(chapterTime), false)
                                 ? chapterTime
                                 : nullptr;
+  if ((customTop || customBottom) && !activeFootnotePreview) {
+    content.author = epub->getAuthor().c_str();
+    content.sessionSeconds = static_cast<int32_t>(std::min<uint32_t>(sessionReadingSeconds, INT32_MAX));
+    content.bookReadSeconds = static_cast<int32_t>(
+        std::min<uint64_t>(static_cast<uint64_t>(stats.totalReadingSeconds) + sessionReadingSeconds, INT32_MAX));
+    ReadingStatsDateTime now;
+    uint32_t todaySeconds = 0;
+    if (getCurrentLocalDailyReadingDateTime(now) &&
+        DailyReadingStats::secondsFor(readingStatsDayIndex(now.date), todaySeconds)) {
+      content.todaySeconds = static_cast<int32_t>(std::min<uint32_t>(todaySeconds, INT32_MAX));
+    }
+  }
   content.bookmarked = bookmarked;
   content.showProgress = !activeFootnotePreview;
   content.pageCountEstimated = pageCountEstimated;
@@ -10196,7 +10232,7 @@ bool EpubReaderActivity::useVerticalText() const {
 }
 
 void EpubReaderActivity::renderVerticalPage(const int marginLeft, const int marginTop, const int marginRight,
-                                           const uint16_t viewportWidth, const uint16_t viewportHeight) {
+                                            const uint16_t viewportWidth, const uint16_t viewportHeight) {
   const int fontId = SETTINGS.getReaderFontId();
   // The layout depends on which font at which size, not on the renderer id it has today: reloading
   // the same font (after a lookup used the dictionary font) gives it a new id, and must not lay the

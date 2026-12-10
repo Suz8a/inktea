@@ -18,11 +18,13 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "BookTitleStore.h"
 #include "BookmarkStore.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "DeviceCapabilities.h"
+#include "FavoriteBooksStore.h"
 #include "GlobalActions.h"
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
@@ -38,6 +40,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "activities/util/OptionSelectionActivity.h"
 #include "components/UITheme.h"
+#include "components/themes/inktea/InkteaTheme.h"
 #include "fontIds.h"
 #include "sync/BookSyncFile.h"
 #include "sync/SyncPending.h"
@@ -66,7 +69,9 @@ std::string bookStatsCachePath(const std::string& path) {
 std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std::string& fullPath,
                                                                       const bool includeRemoveFromRecents) {
   std::vector<FileBrowserActionActivity::MenuItem> items;
-  items.reserve(includeRemoveFromRecents ? 10 : 9);
+  items.reserve(includeRemoveFromRecents ? 11 : 10);
+  items.push_back({FileBrowserAction::ToggleFavorite,
+                   FAVORITE_BOOKS.contains(fullPath) ? StrId::STR_REMOVE_FROM_FAVORITES : StrId::STR_ADD_TO_FAVORITES});
   items.push_back({FileBrowserAction::Delete, StrId::STR_DELETE});
   if (hasClearableBookCache(fullPath)) {
     items.push_back({FileBrowserAction::DeleteCache, StrId::STR_DELETE_CACHE});
@@ -111,6 +116,19 @@ bool handleBookAction(Activity& owner, GfxRenderer& renderer, MappedInputManager
                       const FileBrowserAction action, const std::string& fullPath, const std::string& title,
                       const std::function<void()>& onChanged) {
   switch (action) {
+    case FileBrowserAction::ToggleFavorite: {
+      const bool wasFavorite = FAVORITE_BOOKS.contains(fullPath);
+      const bool isFavorite = FAVORITE_BOOKS.toggle(fullPath);
+      {
+        RenderLock lock(owner);
+        drawToast(renderer, isFavorite    ? tr(STR_FAVORITE_ADDED)
+                            : wasFavorite ? tr(STR_FAVORITE_REMOVED)
+                                          : tr(STR_FAVORITES_FULL));
+      }
+      delay(1000);
+      onChanged();
+      return true;
+    }
     case FileBrowserAction::ToggleBookStatsTracking: {
       bool enabled = false;
       {
@@ -255,6 +273,7 @@ void promptRenameFile(Activity& owner, GfxRenderer& renderer, MappedInputManager
     ImageFolderIndex::invalidateForPath(newPath.c_str());
     sdFontSystem.markRegistryDirtyForPath(fullPath.c_str());
     sdFontSystem.markRegistryDirtyForPath(newPath.c_str());
+    BOOK_TITLES.move(fullPath, newPath);
     onRenamed(newPath);
   });
 }
@@ -341,6 +360,8 @@ bool canSendNearby(const std::string& path) {
 }
 
 void clearFileMetadata(const std::string& fullPath) {
+  BOOK_TITLES.remove(fullPath);
+  FAVORITE_BOOKS.remove(fullPath);
   if (FsHelpers::hasEpubExtension(fullPath)) {
     Epub(fullPath, "/.crosspoint").clearCache();
     BookmarkStore::deleteForFilePath(fullPath, "epub");
@@ -567,14 +588,25 @@ void drawToast(const GfxRenderer& renderer, const char* msg, const char* detail)
     const int height = lineHeight * (1 + static_cast<int>(lines.size())) + detailGap + toastPadY * 2;
     const int x = left + (renderer.getScreenWidth() - left - right - width) / 2;
     const int y = top + (renderer.getScreenHeight() - top - bottom - height) / 2;
-    renderer.fillRect(x, y, width, height, true);
+    // inktea: white rounded notice card with a 2 px frame instead of a black box.
+    const bool inktea = UITheme::isInktea();
+    if (inktea) {
+      InkteaTheme::drawNoticeCard(renderer, Rect{x, y, width, height});
+    } else {
+      renderer.fillRect(x, y, width, height, true);
+    }
     const Rect textArea{x + toastPadX, y + toastPadY, textWidth, height - toastPadY * 2};
-    UITheme::drawCenteredText(renderer, textArea, UI_10_FONT_ID, y + toastPadY, title.c_str(), false);
+    UITheme::drawCenteredText(renderer, textArea, UI_10_FONT_ID, y + toastPadY, title.c_str(), inktea);
     int lineY = y + toastPadY + lineHeight + detailGap;
     for (const auto& line : lines) {
-      UITheme::drawCenteredText(renderer, textArea, UI_10_FONT_ID, lineY, line.c_str(), false);
+      UITheme::drawCenteredText(renderer, textArea, UI_10_FONT_ID, lineY, line.c_str(), inktea);
       lineY += lineHeight;
     }
+    renderer.displayBuffer();
+    return;
+  }
+  if (UITheme::isInktea()) {
+    InkteaTheme::drawNoticeMessage(renderer, msg);
     renderer.displayBuffer();
     return;
   }
@@ -592,8 +624,10 @@ void drawToast(const GfxRenderer& renderer, const char* msg, const char* detail)
 void showTouchscreenToast(const GfxRenderer& renderer, const bool readerContext, const TouchscreenToggleSource source) {
   const bool globalLock = deviceUsesGlobalTouchscreenLock();
   const bool disabled = SETTINGS.disableReaderTouchscreen;
-  const bool showRecoveryHint =
-      source == TouchscreenToggleSource::FrontlightDrawer && globalLock && disabled && !readerContext;
+  // inktea also explains the Up + Down escape hatch where touch is locked only
+  // inside books (X4 Pro): the drawer that turned it off cannot reopen by swipe.
+  const bool showRecoveryHint = source == TouchscreenToggleSource::FrontlightDrawer && disabled &&
+                                ((globalLock && !readerContext) || (!globalLock && UITheme::isInktea()));
   {
     RenderLock lock;
     const auto message =

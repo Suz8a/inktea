@@ -961,7 +961,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     const int eyeX = effectiveMargin + maxLineWidth + 10;
     const int eyeY = inputStartY + inputHeight + (lineHeight - eye.h) / 2;
     drawLucideIcon(renderer, eye, eyeX, eyeY);
-    if (cursorMode && togglePos) renderer.drawRoundedRect(eyeX - 6, eyeY - 6, eye.w + 12, eye.h + 12, 3, 10, true);
+    if (cursorMode && togglePos) renderer.drawRoundedRect(eyeX - 6, eyeY - 6, eye.w + 12, eye.h + 12, 3, 8, true);
   } else if (isPassword) {
     const char* toggleLabel = passwordVisible ? "[***]" : "[abc]";
     const int toggleWidth = renderer.getTextWidth(UI_12_FONT_ID, toggleLabel);

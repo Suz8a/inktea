@@ -159,6 +159,8 @@ const freeink::Icon* homeIcon(const UIIcon icon, bool& small) {
       return &icon_ik_file_transfer_32;
     case UIIcon::Settings:
       return &icon_ik_settings_32;
+    case UIIcon::BookmarkIcon:  // Bookmarks / Clippings row: a 32 px glyph like the other Home rows
+      return &icon_ik_tab_bookmark_32;
     default:
       break;
   }
@@ -166,8 +168,6 @@ const freeink::Icon* homeIcon(const UIIcon icon, bool& small) {
   switch (icon) {
     case UIIcon::Plugins:
       return &icon_ik_plugins_24;
-    case UIIcon::BookmarkIcon:
-      return &icon_ik_saved_24;
     case UIIcon::Recent:
       return &icon_ik_recently_opened_view_24;
     case UIIcon::Book:
@@ -303,15 +303,30 @@ void InkteaTheme::adjustUiTokens(freeink::ui::ThemeTokens& tokens) const {
   tokens.popup = popup;
 }
 
-Rect InkteaTheme::drawPopup(const GfxRenderer& renderer, const char* message, const bool preserveBackdrop) const {
+Rect InkteaTheme::noticeOuterRect(const Rect& card) {
+  const int outer = UITheme::getInstance().getMetrics().popupFrameThickness + kPopupHalo;
+  return Rect{card.x - outer, card.y - outer, card.width + outer * 2, card.height + outer * 2};
+}
+
+void InkteaTheme::drawNoticeCard(const GfxRenderer& renderer, const Rect& card) {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int frame = metrics.popupFrameThickness;
+  const int radius = metrics.popupCornerRadius;
+  const Rect outer = noticeOuterRect(card);
+  // White halo, black frame, white card: no gray or dark backdrop.
+  renderer.fillRoundedRect(outer.x, outer.y, outer.width, outer.height, radius + frame + kPopupHalo, Color::White);
+  renderer.fillRoundedRect(card.x - frame, card.y - frame, card.width + frame * 2, card.height + frame * 2,
+                           radius + frame, Color::Black);
+  renderer.fillRoundedRect(card.x, card.y, card.width, card.height, radius, Color::White);
+}
+
+Rect InkteaTheme::noticeMessageRect(const GfxRenderer& renderer, const char* message, std::string* visibleText) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int marginX = metrics.popupMarginX;
   const int marginY = metrics.popupMarginY;
-  const int frame = metrics.popupFrameThickness;
-  const int radius = metrics.popupCornerRadius;
-  const int outer = frame + kPopupHalo;
+  const int outer = metrics.popupFrameThickness + kPopupHalo;
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const auto visible = renderer.truncatedText(UI_12_FONT_ID, message, std::max(0, safe.width - 2 * (marginX + outer)));
+  auto visible = renderer.truncatedText(UI_12_FONT_ID, message, std::max(0, safe.width - 2 * (marginX + outer)));
   const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, visible.c_str());
   const int textHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int w = textWidth + marginX * 2;
@@ -319,36 +334,44 @@ Rect InkteaTheme::drawPopup(const GfxRenderer& renderer, const char* message, co
   const int x = safe.x + (safe.width - w) / 2;
   const int y = std::clamp(safe.y + static_cast<int>(safe.height * metrics.popupTopOffsetRatio), safe.y + outer,
                            safe.y + safe.height - h - outer);
+  if (visibleText) *visibleText = std::move(visible);
+  return Rect{x, y, w, h};
+}
 
-  const int backupX = x - outer;
-  const int backupY = y - outer;
-  const int backupW = w + outer * 2;
-  const int backupH = h + outer * 2;
+Rect InkteaTheme::drawNoticeMessage(const GfxRenderer& renderer, const char* message) {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  std::string visible;
+  const Rect card = noticeMessageRect(renderer, message, &visible);
+  drawNoticeCard(renderer, card);
+  const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, visible.c_str());
+  const int textX = card.x + (card.width - textWidth) / 2;
+  const int textY = card.y + metrics.popupMarginY + metrics.popupTextBaselineOffsetY;
+  renderer.drawText(UI_12_FONT_ID, textX, textY, visible.c_str(), true);
+  return card;
+}
+
+Rect InkteaTheme::drawPopup(const GfxRenderer& renderer, const char* message, const bool preserveBackdrop) const {
+  const Rect card = noticeMessageRect(renderer, message);
+  const Rect backup = noticeOuterRect(card);
   // Only the popup rectangle (halo included) is retained, briefly, rather than another framebuffer.
   std::unique_ptr<uint8_t[]> backdrop;
   if (preserveBackdrop) {
-    const size_t bytes = renderer.getRegionByteSize(backupX, backupY, backupW, backupH);
+    const size_t bytes = renderer.getRegionByteSize(backup.x, backup.y, backup.width, backup.height);
     if (bytes != 0) backdrop = makeUniqueNoThrow<uint8_t[]>(bytes);
-    if (!backdrop || !renderer.copyRegionToBuffer(backupX, backupY, backupW, backupH, backdrop.get(), bytes)) {
+    if (!backdrop ||
+        !renderer.copyRegionToBuffer(backup.x, backup.y, backup.width, backup.height, backdrop.get(), bytes)) {
       LOG_ERR("GUI", "Unable to preserve popup backdrop");
       return Rect{};
     }
   }
 
-  // White halo, black frame, white card: no gray or dark backdrop.
-  renderer.fillRoundedRect(backupX, backupY, backupW, backupH, radius + outer, Color::White);
-  renderer.fillRoundedRect(x - frame, y - frame, w + frame * 2, h + frame * 2, radius + frame, Color::Black);
-  renderer.fillRoundedRect(x, y, w, h, radius, Color::White);
-
-  const int textX = x + (w - textWidth) / 2;
-  const int textY = y + marginY + metrics.popupTextBaselineOffsetY;
-  renderer.drawText(UI_12_FONT_ID, textX, textY, visible.c_str(), true);
+  drawNoticeMessage(renderer, message);
   renderer.displayBuffer();
   if (backdrop) {
-    renderer.copyBufferToRegion(backupX, backupY, backupW, backupH, backdrop.get(),
-                                renderer.getRegionByteSize(backupX, backupY, backupW, backupH));
+    renderer.copyBufferToRegion(backup.x, backup.y, backup.width, backup.height, backdrop.get(),
+                                renderer.getRegionByteSize(backup.x, backup.y, backup.width, backup.height));
   }
-  return Rect{x, y, w, h};
+  return card;
 }
 
 bool InkteaTheme::keyboardKeyStyles(freeink::ui::StyleSet& styles) const {
@@ -426,6 +449,7 @@ LookupPanelStyle InkteaTheme::lookupPanelStyle() const {
   style.saveH = 48;
   style.activeBarH = 3;
   style.chipRadius = 8;
+  style.buttonRadius = 12;  // Save button on the 16/12/8 scale
   style.footerLabel = true;
   style.noticeCard = true;
   style.compactEmpty = true;

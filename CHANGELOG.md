@@ -1,3 +1,27 @@
+## [2.4.0] - 2026-12-10
+
+Favorite books, custom status bar text, your own Home titles, a redesigned top panel and Japanese font packs, for the Xteink X4 Pro.
+
+### Added
+
+- **Reading Stats icon**: the inktea theme now shows a book with bars instead of a plain bar chart.
+- **Home book titles**: long-press the book on Home and choose *Edit Home Title* to type any title, *Use File Name as Title* to show the file name instead of the metadata title, or *Reset Home Title* to go back. Titles are saved per book in `/.crosspoint/book-titles.txt` on the SD card; the book file and the Recently Opened list keep the original metadata.
+- **Favorite books**: long-press a book in Library, Browse Files or Home and choose *Add to Favorites*, or use *Add to Favorites* in the reader menu's Settings tab while reading. Favorites show a star in the Library list, and *Library Settings → Favorites Only* shows just them.
+- **Custom status bar text**: in Settings → Reader → Status Bars, each bar has Left, Center and Right *Custom Text* templates. Build them with *Add Token* (title, author, chapter, pages, progress, book / session / today reading time, time left, clock, date, battery) and *Add Condition* (for example `[if:batt<20] LOW[/if]`), or type the text directly with *Edit as Text*. A live preview shows the result; an empty template keeps the bar's normal items. Reading-time tokens need Track Reading Stats. *Add Token → Icons* opens a picker that shows each icon (book, bookmark, clock, battery, hourglass, page, calendar, chart) before you insert it; icons are drawn inline in the bar at the status bar text size. Wrap text in `[light]…[/light]`, or use the builder's *Light Text* row, to draw it as a lighter dotted gray.
+- **Japanese font packs**: releases now include `inktea-japanese-fonts-X.Y.Z.zip` (Klee One for reading and as the UI Fallback Font) and `inktea-atkinson-jp-font-X.Y.Z.zip` (AtkinsonHyperlegibleJP, for books that mix Latin text and Japanese), each with install steps. The firmware has no Japanese font built in; see [Japanese reading](docs/japanese-reading.md).
+- **Select Chapter** marks the chapter you are reading in EPUB books: its title is bold with a bookmark icon, wherever you scroll the list.
+
+### Changed
+
+- **Top panel (swipe down)** in the inktea theme: Brightness and Warmth have icons, round − / + buttons and a white round knob; the light switch is a bulb button; the shortcuts at the bottom are labelled tiles (Stats, Sync, Dark Mode, Settings, Touch). A toggle that is off shows its icon crossed out. Turning Touch off from the panel now reminds you to press Up + Down to get it back. Other themes are unchanged.
+- **inktea design clean-up**: reader and book messages (bookmark added, marked finished, render mode, favorites, Track Reading Stats…) appear as white rounded notice cards instead of black boxes. Option lists and sliders in the reader menu, the Frontlight Schedule time picker, the Clock UTC Offset screen and the Save button of confirmation pop-ups use the 3 px focus frame instead of gray or black fills. On touch devices the frame appears after a button press in Japanese Study Words, the status bar icon picker and the reader menu sliders, and the buttons now move and adjust those sliders. Icons in the status bar icon picker are 24 px, and a few buttons and toolbars use the theme's corner sizes. Other themes are unchanged.
+- **Settings → System version line** now reads "inktea X.Y.Z" instead of "CrossInk X.Y.Z", and local builds report 2.4.0 instead of the stale 2.1.0.
+- **Home Bookmarks / Clippings row** in the inktea theme uses a 32 px bookmark icon, the same size as the other Home rows (it was a smaller check mark).
+
+### Fixed
+
+- **Leaving Settings after a tap** in the inktea theme: after tapping a setting (or opening and closing a sub-screen), one Back press or Back swipe on the main Settings page returns Home. It used to take two, because the first one only moved an invisible cursor to the tabs.
+
 ## [2.3.1] - 2026-12-08
 
 Faster waking into a book and a cleaner boot screen, for the Xteink X4 Pro.

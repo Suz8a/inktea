@@ -24,6 +24,7 @@ enum class EpubReaderMenuAction : uint8_t {
   READING_STATS,
   TOGGLE_BOOK_STATS_TRACKING,
   TOGGLE_COMPLETED,
+  TOGGLE_FAVORITE,
   READER_OPTIONS,
   CONTROLS_OPTIONS,
   BOOKMARK_TOGGLE,
@@ -162,6 +163,7 @@ enum class ReaderDrawerCatalogItem : uint8_t {
   RenderMode,
   IndexingMethod,
   ToggleCompleted,
+  ToggleFavorite,
   Controls,
   ResetReadingPace,
   DeleteCache,
@@ -301,6 +303,7 @@ constexpr ReaderDrawerCatalog makeReaderDrawerCatalog(const ReaderDrawerAvailabi
   settings.add(ReaderDrawerCatalogItem::RenderMode);
   settings.add(ReaderDrawerCatalogItem::IndexingMethod);
   settings.add(ReaderDrawerCatalogItem::ToggleCompleted);
+  settings.add(ReaderDrawerCatalogItem::ToggleFavorite);
   if (available.globalStatsEnabled) settings.add(ReaderDrawerCatalogItem::TrackBookStats);
   if (available.showReadingPaceReset) settings.add(ReaderDrawerCatalogItem::ResetReadingPace);
   settings.add(ReaderDrawerCatalogItem::DeleteCache);

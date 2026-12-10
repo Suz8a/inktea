@@ -1,5 +1,8 @@
 #include "EpubReaderDrawerActivity.h"
 
+#include "FavoriteBooksStore.h"
+#include "components/icons/favoriteIcons.h"
+
 #include <Epub/Page.h>
 #include <FontCacheManager.h>
 #include <FreeInkUIIcon.h>
@@ -37,6 +40,7 @@
 #include "BookFontSystem.h"
 #include "activities/settings/TtfRenderOptionsActivity.h"
 #endif
+#include "components/ButtonFocus.h"
 #include "components/DrawerHandle.h"
 #include "components/ReaderBookSummary.h"
 #include "components/ReaderSliderHints.h"
@@ -193,7 +197,10 @@ void drawReaderSliderRow(fui::Screen<MaxInteractions>& screen, const ReaderSlide
                               static_cast<int16_t>(rect.y - BUTTON_SLIDER_FOCUS_PADDING_Y),
                               static_cast<int16_t>(rect.width + BUTTON_SLIDER_FOCUS_PADDING_X * 2),
                               static_cast<int16_t>(rect.height + BUTTON_SLIDER_FOCUS_PADDING_Y * 2)};
-    if (row.editing)
+    if (UITheme::isInktea())
+      // inktea: the 3 px focus frame (radius 8); editing is shown by the bold label, never a gray fill.
+      screen.target().stroke(focusRect, fui::Paint::solid(fui::Color::Black), 3, 8);
+    else if (row.editing)
       screen.target().fill(focusRect, fui::Paint::dither(fui::Color::LightGray), 4);
     else
       screen.target().stroke(focusRect, fui::Paint::solid(fui::Color::Black), 1, 4);
@@ -474,6 +481,8 @@ const freeink::Icon* drawerRowIcon(const ReaderDrawerCatalogItem row) {
       return &icon_ik_indexing_method_24;
     case Item::ToggleCompleted:
       return &icon_ik_mark_as_finished_24;
+    case Item::ToggleFavorite:
+      return &icon_favorite_star_24;
     case Item::ResetReadingPace:
     case Item::ResetBookReaderSettings:
       return &icon_ik_refresh_24;
@@ -494,6 +503,17 @@ const freeink::Icon* drawerRowIcon(const ReaderDrawerCatalogItem row) {
 
 void setDrawerSelectionStyle(fui::StyleSet& styles) {
   styles = fui::defaultListRowStyles();
+  if (UITheme::isInktea()) {
+    // inktea: a row selected with the buttons gets the 3 px focus frame, never a gray fill.
+    styles.selected.background = fui::Paint::solid(fui::Color::White);
+    styles.selected.foreground = fui::Paint::solid(fui::Color::Black);
+    styles.selected.border = fui::Paint::solid(fui::Color::Black);
+    styles.selected.borderWidth = 3;
+    styles.selected.radius = 12;
+    // On touch devices the frame appears only after a physical button press.
+    if (!ButtonFocus::shown()) styles.selected = styles.normal;
+    return;
+  }
   styles.selected.background = fui::Paint::dither(fui::Color::LightGray);
   styles.selected.foreground = fui::Paint::solid(fui::Color::Black);
   styles.selected.radius = 4;
@@ -1393,7 +1413,7 @@ void EpubReaderDrawerActivity::buildCharacterSpacingPane(UiApp::ScreenType& scre
   row.decrement = ACTION_STEP;
   row.increment = ACTION_STEP;
   configureReaderSliderScale(row, "-5", "+5");
-  row.focused = !mappedInput.hasTouchHardware();
+  row.focused = sliderFocusShown();
   row.editing = row.focused && buttonSliderState.editing;
   drawReaderSliderRow(screen, row);
   if (!mappedInput.hasTouchHardware()) drawButtonSliderStepHints(screen, 1, 5, "");
@@ -1415,7 +1435,7 @@ void EpubReaderDrawerActivity::buildSpacingPane(UiApp::ScreenType& screen) {
   configureReaderSliderScale(line, "70%", "200%");
   const bool compact = CROSSINK_APP_READER_SAMPLE_PREVIEW && samplePreviewBesideControls();
   const bool touch = mappedInput.hasTouchHardware();
-  const bool wordFocused = !touch && buttonSliderState.focus == 1;
+  const bool wordFocused = sliderFocusShown() && buttonSliderState.focus == 1;
   // Cppcheck 2.11 misses the read through the templated dual-row renderer below.
   // cppcheck-suppress unreadVariable
   ReaderSliderRowProps word{
@@ -1436,7 +1456,7 @@ void EpubReaderDrawerActivity::buildSpacingPane(UiApp::ScreenType& screen) {
   };
   line.compact = compact;
   line.captionGap = COMPACT_SLIDER_CAPTION_GAP;
-  line.focused = !touch && buttonSliderState.focus == 0;
+  line.focused = sliderFocusShown() && buttonSliderState.focus == 0;
   line.editing = line.focused && buttonSliderState.editing;
   if (touch) alignReaderSliderLabels(screen, line, word);
   drawDualReaderSliderRows(screen, line, word, !touch);
@@ -1471,8 +1491,8 @@ void EpubReaderDrawerActivity::buildMarginsPane(UiApp::ScreenType& screen) {
   vertical.compact = horizontal.compact = CROSSINK_APP_READER_SAMPLE_PREVIEW && samplePreviewBesideControls();
   vertical.captionGap = COMPACT_SLIDER_CAPTION_GAP;
   horizontal.captionGap = COMPACT_SLIDER_CAPTION_GAP;
-  vertical.focused = !mappedInput.hasTouchHardware() && buttonSliderState.focus == 0;
-  horizontal.focused = !mappedInput.hasTouchHardware() && buttonSliderState.focus == 1;
+  vertical.focused = sliderFocusShown() && buttonSliderState.focus == 0;
+  horizontal.focused = sliderFocusShown() && buttonSliderState.focus == 1;
   vertical.editing = vertical.focused && buttonSliderState.editing;
   horizontal.editing = horizontal.focused && buttonSliderState.editing;
   if (mappedInput.hasTouchHardware()) alignReaderSliderLabels(screen, vertical, horizontal);
@@ -2112,6 +2132,9 @@ void EpubReaderDrawerActivity::activateRow(const RowId row) {
     case RowId::ToggleCompleted:
       isBookCompleted = !isBookCompleted;
       closeAndReturn(false, EpubReaderMenuAction::TOGGLE_COMPLETED);
+      return;
+    case RowId::ToggleFavorite:
+      closeAndReturn(false, EpubReaderMenuAction::TOGGLE_FAVORITE);
       return;
     case RowId::TrackBookStats:
       closeAndReturn(false, EpubReaderMenuAction::TOGGLE_BOOK_STATS_TRACKING, true);
@@ -2767,6 +2790,17 @@ void EpubReaderDrawerActivity::adjustActiveSlider(const int delta) {
   }
 }
 
+bool EpubReaderDrawerActivity::buttonsDriveSliders(const ReaderDrawerPane pane) const {
+  if (!readerDrawerStepChangesSettings(pane)) return false;
+  if (!mappedInput.hasTouchHardware()) return true;
+  return UITheme::isInktea() && pane != ReaderDrawerPane::AutoPageTurn;
+}
+
+bool EpubReaderDrawerActivity::sliderFocusShown() const {
+  if (!mappedInput.hasTouchHardware()) return true;
+  return UITheme::isInktea() && ButtonFocus::shown();
+}
+
 void EpubReaderDrawerActivity::adjustButtonSlider(const int delta) {
   bool changed = false;
   if (state.pane == ReaderDrawerPane::CharacterSpacing) {
@@ -3161,7 +3195,7 @@ void EpubReaderDrawerActivity::loop() {
       closePane();
       return;
     }
-    if (!mappedInput.hasTouchHardware() && readerDrawerStepChangesSettings(state.pane)) {
+    if (buttonsDriveSliders(state.pane)) {
       if (readerButtonSliderInput(buttonSliderState, ReaderButtonSliderInput::Back) ==
           ReaderButtonSliderAction::LeavePane)
         closePane();
@@ -3224,7 +3258,7 @@ void EpubReaderDrawerActivity::loop() {
     buttonNavigator.onPressAndContinuous({mappedInput.sliderDecreaseButton()}, [&] { adjust(-5); });
     return;
   }
-  if (!mappedInput.hasTouchHardware() && readerDrawerStepChangesSettings(state.pane)) {
+  if (buttonsDriveSliders(state.pane)) {
     const auto onDirectionRelease = [this](const ReaderButtonSliderInput input, const int delta) {
       const auto action = readerButtonSliderInput(buttonSliderState, input);
       if (action == ReaderButtonSliderAction::Increase || action == ReaderButtonSliderAction::Decrease)
@@ -3525,6 +3559,8 @@ const char* EpubReaderDrawerActivity::rowLabel(const RowId row) const {
       return tr(STR_INDEXING_METHOD);
     case RowId::ToggleCompleted:
       return isBookCompleted ? tr(STR_MARK_UNFINISHED) : tr(STR_MARK_FINISHED);
+    case RowId::ToggleFavorite:
+      return FAVORITE_BOOKS.contains(epub->getPath()) ? tr(STR_REMOVE_FROM_FAVORITES) : tr(STR_ADD_TO_FAVORITES);
     case RowId::TrackBookStats:
       return tr(STR_TRACK_READING_STATS);
     case RowId::Controls:
@@ -3742,6 +3778,7 @@ bool EpubReaderDrawerActivity::rowShowsNavigationCaret(const RowId row) const {
   switch (row) {
     case RowId::BookmarkToggle:
     case RowId::ToggleCompleted:
+    case RowId::ToggleFavorite:
     case RowId::Screenshot:
     case RowId::DisplayQr:
     case RowId::Lookup:

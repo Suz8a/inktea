@@ -238,6 +238,9 @@ Chapter**. It works in EPUB and XTC books that have a chapter list. You can also
 give **Select Chapter** to a button, a Quick Actions slot, or a touch gesture to
 open the list directly. See [Controls](./controls.md).
 
+In EPUB books, the chapter you are reading is shown in bold with a bookmark icon,
+so you can find your place even after scrolling the list.
+
 ## Guide Dots
 
 Guide Dots adds small dots between words. The idea comes from speed-reading guidance where focusing on the space between words can help peripheral vision pick up more of the surrounding text.
@@ -422,3 +425,22 @@ Examples include:
 - Quick access to Controls from the Reader Menu's **Settings** tab
 
 For the full controls reference, see [Controls](./controls.md).
+
+## Custom Status Bar Text
+
+Settings → Reader → Status Bars → Top / Bottom Status Bar → **Custom Text** has a Left, Center and Right template per bar. A template replaces that side's normal items; leave it empty (`Default`) to keep them. Templates are saved in `/.crosspoint/status-bar-templates.txt`.
+
+- `%token` inserts a value: `%title %author %chap_title %page_num %page_count %chap_page %chap_pages %book_pct %chap_pct %book_read_time %session_time %time_today %book_time_left %chap_time_left %time %date %batt`. `%%` is a literal percent sign.
+- `[if:condition]…[else]…[/if]` shows text only when the condition holds. Conditions compare a variable with a number (`< <= = != >= >`) and combine with `not`, `and`, `or`: `[if:batt<20 and session_min>30]…[/if]`. Variables: `batt book_pct chap_pct page_num page_count chap_page chap_pages session_min today_min book_min`. A bare name is true when it is available and not zero.
+- `%i_book %i_bookmark %i_clock %i_battery %i_hourglass %i_page %i_calendar %i_chart` draw a small icon in the bar. Add Token → Icons shows a preview of each one. If a side is too narrow for its text and icons, the icons are dropped.
+- `[light]…[/light]` draws the text and icons between the tags as a lighter dotted gray. The builder's **Light Text** row wraps or unwraps a whole template.
+- Values that are unavailable (for example reading time with Track Reading Stats off) show nothing and make conditions on them false.
+- Horizontal EPUB reading only for now.
+
+## Favorite Books
+
+Long-press a book (Library, Browse Files or Home) → **Add to Favorites** / **Remove from Favorites**. Favorites are marked with a star in the Library list. **Library Settings → Favorites Only** limits the Library to them. The list is stored by file path in `/.crosspoint/favorite-books.txt` (up to 300 books); moving or renaming a book makes it a new book, as with its reading cache.
+
+## Home Book Titles
+
+Long-press a book on Home → **Edit Home Title** (type any text), **Use File Name as Title**, or **Reset Home Title**. The title is shown only on Home (card, carousel and the book menu heading). It is stored by file path in `/.crosspoint/book-titles.txt` (`path<TAB>title`, up to 300 books) and follows the book when it is renamed from Home or Browse Files; deleting the book removes it.

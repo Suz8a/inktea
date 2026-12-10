@@ -21,6 +21,10 @@ The built-in fonts have no Japanese characters. Install one Japanese font and pi
 font for your Japanese books (**Settings > Reader > Font Options > Font Family**, or the font picker
 inside the book):
 
+- **Easiest:** download `inktea-japanese-fonts-X.Y.Z.zip` from the
+  [latest release](https://github.com/Suz8a/inktea/releases/latest) and follow its `INSTALL.txt`. It
+  has Klee One ready for reading and as the UI Fallback Font (see below). The release also has
+  `inktea-atkinson-jp-font-X.Y.Z.zip`, one font for books that mix Latin text and Japanese.
 - A `.cpfont` CJK family from [Inky](https://inky.crossink.dev/#downloads), copied to `/.fonts/`, or
 - a static `.ttf`/`.otf` in its own folder such as `/fonts/Noto Serif JP/`. Each file must be
   **2 MiB or smaller**. Full Japanese fonts are larger, so make a subset on a computer first, for

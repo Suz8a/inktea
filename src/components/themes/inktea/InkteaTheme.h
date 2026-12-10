@@ -56,6 +56,13 @@ class InkteaTheme : public LyraTheme {
  public:
   void adjustUiTokens(freeink::ui::ThemeTokens& tokens) const override;
   Rect drawPopup(const GfxRenderer& renderer, const char* message, bool preserveBackdrop = false) const override;
+  // Notice card shared by drawPopup and the reader/book-action messages: white halo, 2 px black frame and a white
+  // rounded card (no black boxes). `card` is the white area; noticeOuterRect adds the frame and halo.
+  static Rect noticeOuterRect(const Rect& card);
+  static void drawNoticeCard(const GfxRenderer& renderer, const Rect& card);
+  // One-line message card at the pop-up position (the text is truncated to fit). Draws without refreshing.
+  static Rect noticeMessageRect(const GfxRenderer& renderer, const char* message, std::string* visibleText = nullptr);
+  static Rect drawNoticeMessage(const GfxRenderer& renderer, const char* message);
   bool usesIconSwitches() const override { return true; }
   bool groupsJapaneseReaderSettings() const override { return true; }
   bool subScreensUseOwnHeader() const override { return true; }

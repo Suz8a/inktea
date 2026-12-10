@@ -15,6 +15,7 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -33,6 +34,9 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#include "util/StatusBarIcons.h"
+#include "util/StatusBarTemplate.h"
+#include "util/StatusBarTemplateStore.h"
 
 // Internal constants
 namespace {
@@ -846,8 +850,63 @@ void BaseTheme::fillPopupProgress(const GfxRenderer& renderer, const Rect& layou
 void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderStatusBarPosition position,
                                     const ReaderStatusBarContent& content,
                                     const ReaderStatusBarConfig* overrideConfig) const {
-  const ReaderStatusBarConfig config = overrideConfig ? *overrideConfig : SETTINGS.readerStatusBar(position);
+  ReaderStatusBarConfig config = overrideConfig ? *overrideConfig : SETTINGS.readerStatusBar(position);
   if (config.hidden) return;
+  // Custom templates replace the left / center / right lead slots they are set for. Only reader bars use them.
+  std::array<std::string, 3> customText;
+  if (!content.outsideReader && STATUS_BAR_TEMPLATES.anyFor(position)) {
+    StatusBarTemplate::Vars vars;
+    vars.battery = content.batteryPercentage >= 0 ? content.batteryPercentage
+                                                  : static_cast<int>(powerManager.getBatteryPercentage());
+    vars.bookPct = content.showProgress ? content.bookProgress : -1;
+    vars.chapPct =
+        content.showProgress
+            ? (content.chapterProgress >= 0
+                   ? content.chapterProgress
+                   : (content.chapterPageCount > 0 ? 100.0f * content.chapterPage / content.chapterPageCount : -1.0f))
+            : -1;
+    if (content.showProgress) {
+      const bool stable = content.stablePageCount > 0 && content.stablePage > 0;
+      vars.pageNum = stable ? content.stablePage : content.chapterPage;
+      vars.pageCount = stable ? content.stablePageCount : content.chapterPageCount;
+      vars.chapPage = content.chapterPage;
+      vars.chapPages = content.chapterPageCount;
+    }
+    vars.sessionSec = content.sessionSeconds;
+    vars.bookReadSec = content.bookReadSeconds;
+    vars.todaySec = content.todaySeconds;
+    vars.title = content.bookTitle;
+    vars.author = content.author;
+    vars.chapTitle = content.chapterTitle;
+    vars.timeLeftBook = content.timeLeftBook;
+    vars.timeLeftChapter = content.timeLeftChapter;
+    char clockBuf[16] = {};
+    char dateBuf[24] = {};
+    if (halClock.isAvailable() &&
+        halClock.formatTime(clockBuf, sizeof(clockBuf), SETTINGS.clockUtcOffsetQ, SETTINGS.clockFormat == 1)) {
+      vars.clock = clockBuf;
+    }
+    if (formatHeaderDateText(dateBuf, sizeof(dateBuf))) vars.date = dateBuf;
+    constexpr StatusBarTemplateStore::Column columns[3] = {StatusBarTemplateStore::Left, StatusBarTemplateStore::Center,
+                                                           StatusBarTemplateStore::Right};
+    constexpr unsigned slotFor[3] = {ReaderStatusBarConfig::LEFT_FIRST, ReaderStatusBarConfig::CENTER,
+                                     ReaderStatusBarConfig::RIGHT_FIRST};
+    constexpr ReaderStatusBarItem customItem[3] = {ReaderStatusBarItem::CustomLeft, ReaderStatusBarItem::CustomCenter,
+                                                   ReaderStatusBarItem::CustomRight};
+    for (int i = 0; i < 3; ++i) {
+      const std::string& tpl = STATUS_BAR_TEMPLATES.get(position, columns[i]);
+      if (tpl.empty()) continue;
+      customText[i] = StatusBarTemplate::evaluate(tpl.c_str(), vars);
+      config.slots[slotFor[i]] = customItem[i];
+      // The template owns its whole side, so the side's other slots go empty.
+      if (i == 0)
+        config.slots[ReaderStatusBarConfig::LEFT_SECOND] = config.slots[ReaderStatusBarConfig::LEFT_THIRD] =
+            ReaderStatusBarItem::Empty;
+      if (i == 2)
+        config.slots[ReaderStatusBarConfig::RIGHT_SECOND] = config.slots[ReaderStatusBarConfig::RIGHT_THIRD] =
+            ReaderStatusBarItem::Empty;
+    }
+  }
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
   const int fontId = content.outsideReader ? UITheme::getDisplayStatusBarFontId() : UITheme::getReaderStatusBarFontId();
   const int textLaneHeight = content.outsideReader ? UITheme::getDisplayStatusBarTextHeight(renderer)
@@ -955,9 +1014,19 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
         return content.bookTitle;
       case ReaderStatusBarItem::TitleChapter:
         return content.chapterTitle;
+      case ReaderStatusBarItem::CustomLeft:
+        return customText[0].empty() ? nullptr : customText[0].c_str();
+      case ReaderStatusBarItem::CustomCenter:
+        return customText[1].empty() ? nullptr : customText[1].c_str();
+      case ReaderStatusBarItem::CustomRight:
+        return customText[2].empty() ? nullptr : customText[2].c_str();
       default:
         return nullptr;
     }
+  };
+  const auto isCustomItem = [](const ReaderStatusBarItem item) {
+    return item == ReaderStatusBarItem::CustomLeft || item == ReaderStatusBarItem::CustomCenter ||
+           item == ReaderStatusBarItem::CustomRight;
   };
   const auto measureItem = [&](const ReaderStatusBarItem item, const int maxWidth) {
     if (item == ReaderStatusBarItem::Battery && batteryIcon) {
@@ -971,7 +1040,9 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
     }
     char scratch[48];
     const char* value = itemText(item, scratch, sizeof(scratch));
-    return value && value[0] ? std::min(maxWidth, renderer.getTextWidth(fontId, value)) : 0;
+    if (!value || !value[0]) return 0;
+    if (isCustomItem(item)) return std::min(maxWidth, StatusBarIcons::measure(renderer, fontId, value));
+    return std::min(maxWidth, renderer.getTextWidth(fontId, value));
   };
   const auto drawItem = [&](const ReaderStatusBarItem item, const int x, const int allowedWidth,
                             const bool alignRight) {
@@ -998,6 +1069,22 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
     char scratch[48];
     const char* value = itemText(item, scratch, sizeof(scratch));
     if (!value || !value[0] || allowedWidth <= 0) return;
+    if (isCustomItem(item)) {
+      // Icons draw inline with the text; a line too wide for its slot falls back to its text without icons.
+      int customWidth = StatusBarIcons::measure(renderer, fontId, value);
+      if (customWidth <= allowedWidth) {
+        StatusBarIcons::drawSegments(renderer, fontId, x + (alignRight ? allowedWidth - customWidth : 0), textY, value,
+                                     foregroundBlack);
+        return;
+      }
+      customText[item == ReaderStatusBarItem::CustomLeft     ? 0
+                 : item == ReaderStatusBarItem::CustomCenter ? 1
+                                                             : 2] = StatusBarIcons::withoutIcons(value);
+      value = customText[item == ReaderStatusBarItem::CustomLeft     ? 0
+                         : item == ReaderStatusBarItem::CustomCenter ? 1
+                                                                     : 2]
+                  .c_str();
+    }
     std::string clipped;
     int width = renderer.getTextWidth(fontId, value);
     if (width > allowedWidth) {
@@ -1425,20 +1512,36 @@ void BaseTheme::drawOptionPopup(const GfxRenderer& renderer, const char* title, 
     // use the full footer width for Save.
     renderer.drawLine(dialogX, footerY, dialogX + dialogW, footerY, true);
     const int labelY = footerY + (footerHeight - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
+    // inktea (framed option pop-ups): a focused Save gets the 3 px focus frame instead of a black fill.
+    const bool framedFocus = metrics.optionPopupFramed;
+    [[maybe_unused]] constexpr int kFooterFocusInset = 6;
 #if CROSSINK_APP_CAP_TOUCH
     if (gpio.hasTouch()) {
       const int dividerX = dialogX + dialogW / 2;
       renderer.drawLine(dividerX, footerY, dividerX, dialogY + dialogH, true);
-      if (saveFocused) renderer.fillRect(dividerX, footerY + 1, dialogX + dialogW - dividerX, footerHeight - 1, true);
+      if (saveFocused && framedFocus) {
+        if (focusVisible)
+          renderer.drawRoundedRect(dividerX + kFooterFocusInset, footerY + kFooterFocusInset,
+                                   dialogX + dialogW - dividerX - kFooterFocusInset * 2,
+                                   footerHeight - kFooterFocusInset * 2, 3, 12, true);
+      } else if (saveFocused) {
+        renderer.fillRect(dividerX, footerY + 1, dialogX + dialogW - dividerX, footerHeight - 1, true);
+      }
       renderer.drawText(UI_12_FONT_ID, dialogX + (dialogW / 2 - renderer.getTextWidth(UI_12_FONT_ID, leftLabel)) / 2,
                         labelY, leftLabel, true, EpdFontFamily::REGULAR);
       renderer.drawText(UI_12_FONT_ID, dividerX + (dialogW / 2 - renderer.getTextWidth(UI_12_FONT_ID, rightLabel)) / 2,
-                        labelY, rightLabel, !saveFocused, EpdFontFamily::BOLD);
+                        labelY, rightLabel, !saveFocused || framedFocus, EpdFontFamily::BOLD);
     } else {
 #endif
-      if (saveFocused) renderer.fillRect(dialogX, footerY + 1, dialogW, footerHeight - 1, true);
+      if (saveFocused && framedFocus) {
+        if (focusVisible)
+          renderer.drawRoundedRect(dialogX + kFooterFocusInset, footerY + kFooterFocusInset,
+                                   dialogW - kFooterFocusInset * 2, footerHeight - kFooterFocusInset * 2, 3, 12, true);
+      } else if (saveFocused) {
+        renderer.fillRect(dialogX, footerY + 1, dialogW, footerHeight - 1, true);
+      }
       renderer.drawText(UI_12_FONT_ID, dialogX + (dialogW - renderer.getTextWidth(UI_12_FONT_ID, rightLabel)) / 2,
-                        labelY, rightLabel, !saveFocused, EpdFontFamily::BOLD);
+                        labelY, rightLabel, !saveFocused || framedFocus, EpdFontFamily::BOLD);
 #if CROSSINK_APP_CAP_TOUCH
     }
 #endif
