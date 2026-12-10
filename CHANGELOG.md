@@ -1,4 +1,6 @@
-## [Unreleased]
+## [2.4.0] - 2026-12-10
+
+Favorite books, custom status bar text, your own Home titles, a redesigned top panel and Japanese font packs, for the Xteink X4 Pro.
 
 ### Added
 
