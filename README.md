@@ -11,6 +11,11 @@ This is not an official CrossInk, CrossPoint or Matcha Reader release. Please do
 problems to those projects. The boot and sleep screens show the inktea logo, but some settings
 and messages still say CrossInk.
 
+> **Reading Japanese needs the font pack.** The firmware has no Japanese font built in, so Japanese
+> books look almost blank until you add one. Download `inktea-japanese-fonts-X.Y.Z.zip` from the
+> [latest release](https://github.com/Suz8a/inktea/releases/latest) and follow its `INSTALL.txt`
+> (see [Add the Japanese font](#add-the-japanese-font)).
+
 **[Download the latest release](https://github.com/Suz8a/inktea/releases/latest)** and see
 [Install](#install).
 
@@ -190,8 +195,30 @@ To publish a release, follow [Releasing](docs/development/releasing.md).
 
 ## Fonts and dictionaries
 
-Dictionaries and Japanese fonts are **not included**. Only use dictionaries you have the right to
-use.
+Dictionaries are **not included**. Only use dictionaries you have the right to use. Japanese fonts
+are not built into the firmware either: they come as a separate download with each release.
+
+### Add the Japanese font
+
+Each [release](https://github.com/Suz8a/inktea/releases/latest) has two font packs:
+
+- `inktea-japanese-fonts-X.Y.Z.zip`: **Klee One**, cut down to fit the reader, as the reading font
+  and as the UI Fallback Font for Japanese chapter titles, menus and the dictionary pop-up.
+- `inktea-atkinson-jp-font-X.Y.Z.zip` (optional, about 60 MB unzipped): **AtkinsonHyperlegibleJP**,
+  one reading font for books that mix English or Spanish with Japanese.
+
+1. **Unzip** the pack on your computer.
+2. **Open the reader's SD card** (**Home > File Transfer > USB Drive**, or a card reader).
+3. **Copy** the `Klee One JP` folder into `fonts/` on the card, and the `Klee One` folder into
+   `.crossink/languages/fonts/`. `.crossink` is hidden: on a Mac press Cmd+Shift+. in Finder. Copy
+   only the `Klee One` folder; don't replace the whole `.crossink` folder.
+4. **Eject the card**, then on the reader choose **Settings > Reader > Font Options > Font Family**
+   and **Dictionary Font**: *Klee One JP*, and **Settings > System > Device > UI Fallback Font**:
+   *Klee One*.
+
+The `INSTALL.txt` in each zip has the same steps. The fonts are under the SIL Open Font License
+(`OFL.txt` in each zip). To use a different Japanese font, see
+[Put a Japanese font on the card](docs/japanese-reading.md#1-put-a-japanese-font-on-the-card).
 
 ### Add the Japanese dictionaries
 
@@ -212,8 +239,8 @@ use.
    ```
 
 5. **Eject the card** on your computer before unplugging or removing it.
-6. **Add a Japanese font** to the card and select it for your Japanese books, because the built-in
-   fonts have no Japanese. See [Put a Japanese font on the card](docs/japanese-reading.md#1-put-a-japanese-font-on-the-card).
+6. **Add the Japanese font** from the release's font pack, because the built-in fonts have no
+   Japanese. See [Add the Japanese font](#add-the-japanese-font).
 7. **Open a Japanese book and tap a word.**
 
 To show, hide or reorder dictionaries, open **Settings > Reader > Japanese Dictionaries**. The names
